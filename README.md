@@ -21,7 +21,7 @@ En **Itinerario → Elegir Excel**, importa un archivo `.xlsx`. La tabla debe in
 | 6/1/2027 | Persona A | Persona B | Persona C |
 | 9/1/2027 | Persona D | Persona B | Persona C |
 
-Si el Excel usa solo números de día, incluye una columna **Día**, encabezados con los meses y el año en el archivo o en la hoja. El importador reconoce celdas combinadas en las columnas de responsables y agrupa los cultos por la semana que termina el sábado.
+Si el Excel usa solo números de día, incluye una columna **Día**, encabezados con los meses y el año en el archivo o en la hoja. El importador reconoce celdas combinadas en las columnas de responsables y agrupa los cultos por la semana que termina el sábado. Si falta la columna **Diaconisa**, el campo aparece vacío y se puede completar al editar la semana.
 
 **Editar** permite corregir predicadores y responsables. Los cambios se guardan en el navegador y el Excel original queda intacto. Si esa semana ya está en el programa, la corrección se refleja allí y también en la proyección en curso.
 

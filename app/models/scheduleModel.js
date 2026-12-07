@@ -8,9 +8,25 @@ const ScheduleModel = (() => {
     const dateShortFormat = new Intl.DateTimeFormat('es-GT', { day: 'numeric', month: 'long', timeZone: 'UTC' });
     const guatemalaDate = new Intl.DateTimeFormat('en', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'America/Guatemala' });
     const dayMs = 24 * 60 * 60 * 1000;
+    const dutiesTitle = 'Responsables de la semana';
 
     function normalize(value) {
         return String(value ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function isScheduleColumn(name) {
+        return /^(fecha|dia|predicador(?:es)?|predicacion)$/.test(normalize(name));
+    }
+
+    function normalizeDuties(duties) {
+        const rows = duties.filter(duty => !isScheduleColumn(duty.label));
+        const index = rows.findIndex(duty => /^diaconisas?$/.test(normalize(duty.label)));
+        if (index < 0) {
+            rows.push({ label: 'Diaconisa', value: '', optional: true });
+        } else if (rows[index].label !== 'Diaconisa' || !rows[index].optional) {
+            rows[index] = { ...rows[index], label: 'Diaconisa', optional: true };
+        }
+        return rows.length === duties.length && rows.every((duty, i) => duty === duties[i]) ? duties : rows;
     }
 
     function assignment(value) {
@@ -37,7 +53,7 @@ const ScheduleModel = (() => {
         return iso(new Date(date.getTime() + (6 - date.getUTCDay()) * dayMs));
     }
 
-    function parseDate(value, weekday, year, month, previousDate, date1904) {
+    function parseFullDate(value, date1904) {
         const text = String(value ?? '').trim();
         const ymd = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
         if (ymd) return makeDate(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
@@ -47,6 +63,11 @@ const ScheduleModel = (() => {
             const parsed = XLSX.SSF.parse_date_code(value, { date1904 });
             return parsed ? makeDate(parsed.y, parsed.m - 1, parsed.d) : null;
         }
+        return null;
+    }
+
+    function parseDay(value, weekday, year, month, previousDate) {
+        const text = String(value ?? '').trim();
         if (month === -1 || !year || !/^\d{1,2}$/.test(text) || weekday === -1) return null;
 
         // A month heading may start with the Sunday and Wednesday of the previous month.
@@ -68,11 +89,12 @@ const ScheduleModel = (() => {
         if (headerIndex < 0) return;
 
         const headers = rows[headerIndex].map(value => String(value).trim());
-        const dateColumn = headers.findIndex(value => normalize(value) === 'fecha');
+        const dateColumns = headers.flatMap((name, index) => normalize(name) === 'fecha' ? [index] : []);
+        const [dayNumberColumn] = dateColumns;
         const preacherColumn = headers.findIndex(value => /^predicador(?:es)?$|^predicacion$/.test(normalize(value)));
         const dayColumn = headers.findIndex(value => normalize(value) === 'dia');
         const roles = headers.map((name, column) => ({ name: label(name), column }))
-            .filter(({ name, column }) => name && ![dateColumn, dayColumn, preacherColumn].includes(column));
+            .filter(({ name }) => name && !isScheduleColumn(name));
         const roleColumns = new Set(roles.map(role => role.column));
         const spans = (sheet['!merges'] || []).filter(({ s, e }) => s.c === e.c && s.r > headerIndex && roleColumns.has(s.c));
         const yearText = [filename, ...rows.slice(0, headerIndex).flat()].join(' ');
@@ -82,7 +104,7 @@ const ScheduleModel = (() => {
 
         for (let rowIndex = headerIndex + 1; rowIndex < rows.length; rowIndex++) {
             const row = rows[rowIndex];
-            const heading = normalize(row[dateColumn]);
+            const heading = normalize(row[dayNumberColumn]);
             const headingMatch = heading.match(/^([a-z]+)(?:\s+(?:de\s+)?(20\d{2}))?$/);
             const headingMonth = monthNames.indexOf(headingMatch?.[1]);
             if (headingMonth !== -1) {
@@ -91,7 +113,8 @@ const ScheduleModel = (() => {
                 continue;
             }
             const weekday = dayNames.findIndex(day => normalize(day) === normalize(row[dayColumn]));
-            const date = parseDate(row[dateColumn], weekday, year, month, previousDate, date1904);
+            const date = dateColumns.map(column => parseFullDate(row[column], date1904)).find(Boolean)
+                || parseDay(row[dayNumberColumn], weekday, year, month, previousDate);
             if (!date) continue;
             previousDate = date;
 
@@ -132,7 +155,7 @@ const ScheduleModel = (() => {
             weeks: [...weeks.values()].sort((a, b) => a.saturday.localeCompare(b.saturday)).map(week => ({
                 saturday: week.saturday,
                 services: [...week.services.values()].sort((a, b) => a.date.localeCompare(b.date)),
-                duties: [...week.duties.values()].map(({ label, values }) => ({ label, value: [...values].join(' / ') }))
+                duties: normalizeDuties([...week.duties.values()].map(({ label, values }) => ({ label, value: [...values].join(' / ') })))
             }))
         };
     }
@@ -140,7 +163,11 @@ const ScheduleModel = (() => {
     function load() {
         try {
             const value = JSON.parse(localStorage.getItem(storageKey));
-            return value?.weeks?.length ? value : null;
+            if (!value?.weeks?.length) return null;
+            return {
+                ...value,
+                weeks: value.weeks.map(week => ({ ...week, duties: normalizeDuties(week.duties) }))
+            };
         } catch {
             return null;
         }
@@ -169,19 +196,62 @@ const ScheduleModel = (() => {
         return `${label(dayNames[day.getUTCDay()].toUpperCase())} ${dateShortFormat.format(day)}`;
     }
 
-    function makeSlides(week) {
+    function hasStandaloneDiaconisa(slides) {
+        const last = slides.at(-1);
+        return slides.length > 1 && last.rows.length === 1 && last.rows[0].label === 'Diaconisa';
+    }
+
+    function sectionSlides(saturday, title, rows) {
         const slides = [];
-        const sections = [
-            { title: 'Predicadores', rows: week.services.map(({ date, preacher }) => ({ label: serviceLabel(date), value: preacher })) },
-            { title: 'Responsables de la semana', rows: week.duties }
-        ];
-        for (const { title, rows } of sections) {
-            for (let index = 0; index < rows.length; index += 3) {
-                slides.push({ type: 'schedule', saturday: week.saturday, dateLabel: weekLabel(week.saturday), title, rows: rows.slice(index, index + 3) });
-            }
+        const dateLabel = weekLabel(saturday);
+        for (let index = 0; index < rows.length; index += 3) {
+            slides.push({ type: 'schedule', saturday, dateLabel, title, rows: rows.slice(index, index + 3) });
+        }
+        if (title === dutiesTitle && hasStandaloneDiaconisa(slides)) {
+            const [diaconisa] = slides.pop().rows;
+            slides.at(-1).rows.push(diaconisa);
         }
         return slides;
     }
 
-    return { readExcel, load, save, preferredWeek, weekLabel, serviceLabel, makeSlides };
+    function makeSlides(week) {
+        const preachers = week.services.map(({ date, preacher }) => ({ label: serviceLabel(date), value: preacher }));
+        return [
+            ...sectionSlides(week.saturday, 'Predicadores', preachers),
+            ...sectionSlides(week.saturday, dutiesTitle, week.duties)
+        ];
+    }
+
+    function reviseSavedSlides(slides, slideIndex = 0) {
+        const updated = [];
+        let changed = false;
+        let nextIndex = slideIndex;
+        for (let start = 0; start < slides.length;) {
+            const first = slides[start];
+            let end = start + 1;
+            let group = [first];
+            if (first.type === 'schedule') {
+                while (slides[end]?.type === 'schedule' && slides[end].saturday === first.saturday) end++;
+                group = slides.slice(start, end);
+                const dutySlides = group.filter(slide => slide.title === dutiesTitle);
+                const duties = dutySlides.flatMap(slide => slide.rows);
+                const revised = normalizeDuties(duties);
+                if (revised !== duties || hasStandaloneDiaconisa(dutySlides)) {
+                    group = [
+                        ...group.filter(slide => slide.title !== dutiesTitle),
+                        ...sectionSlides(first.saturday, dutiesTitle, revised)
+                    ];
+                    changed = true;
+                }
+            }
+            if (slideIndex >= start && slideIndex < end) {
+                nextIndex = updated.length + Math.min(slideIndex - start, group.length - 1);
+            }
+            updated.push(...group);
+            start = end;
+        }
+        return { slides: changed ? updated : slides, slideIndex: nextIndex };
+    }
+
+    return { readExcel, load, save, preferredWeek, weekLabel, serviceLabel, makeSlides, reviseSavedSlides };
 })();

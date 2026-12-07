@@ -411,10 +411,16 @@ const ProjectorModel = (() => {
       return { ...live, mode, slides, slideIndex };
     }
 
+    function reviseScheduleInLive(live) {
+      return { ...live, ...ScheduleModel.reviseSavedSlides(live.slides, live.slideIndex) };
+    }
+
     async function restoreStoredLive(live) {
-      if (!live.slides.some(slide => slide.type === 'photo')) return live;
-      if (!idb) await openIDB();
-      return mapLive(live, restorePhotos(await idbGetAll('photos')));
+      if (live.slides.some(slide => slide.type === 'photo')) {
+        if (!idb) await openIDB();
+        live = mapLive(live, restorePhotos(await idbGetAll('photos')));
+      }
+      return reviseScheduleInLive(live);
     }
 
     async function loadLibrary() {
@@ -431,6 +437,19 @@ const ProjectorModel = (() => {
         const inlinePhoto = slide => slide.type === 'photo' && slide.dataUrl;
         if (storedQueue.some(item => item.slides.some(inlinePhoto))) saveServiceQueue();
         if (storedLive.slides.some(inlinePhoto)) saveLiveState();
+      }
+      let changedQueue = false;
+      state.serviceQueue = state.serviceQueue.map(item => {
+        const revised = ScheduleModel.reviseSavedSlides(item.slides).slides;
+        if (revised === item.slides) return item;
+        changedQueue = true;
+        return { ...item, slides: revised };
+      });
+      if (changedQueue && savedPhotos) saveServiceQueue();
+      const revisedLive = reviseScheduleInLive(state.live);
+      if (revisedLive.slides !== state.live.slides) {
+        state.live = revisedLive;
+        if (savedPhotos) saveLiveState();
       }
       const savedBibles = await idbGetAll('bibles');
       for (const { version, verses } of savedBibles) {

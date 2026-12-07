@@ -33,12 +33,12 @@ const ProjectorProjectionView = (() => {
     }
 
     function buildScheduleHTML(slide, live, isMini, tickerHTML) {
-      const rows = slide.rows.map(({ label, value }) => `
+      const rows = slide.rows.map(({ label, value, optional }) => `
         <div class="schedule-slide-row">
           <dt>${escapeHtml(label)}</dt>
-          <dd class="${value ? '' : 'schedule-slide-pending'}">${escapeHtml(value || 'Por confirmar')}</dd>
+          <dd class="${value ? '' : 'schedule-slide-pending'}">${escapeHtml(value || (optional ? '' : 'Por confirmar'))}</dd>
         </div>`).join('');
-      const dense = slide.rows.some(({ value }) => value.length > 65);
+      const dense = slide.rows.length > 3 || slide.rows.some(({ value }) => value.length > 65);
       const font = live.fontSize === 'lg' ? 'lg' : live.fontSize === 'sm' ? 'sm' : 'md';
       return `
         <div class="schedule-slide ${THEMES.navy} fade-enter ${isMini ? 'schedule-slide-mini' : ''} ${tickerHTML ? 'schedule-slide-ticker' : ''} ${dense ? 'schedule-slide-dense' : ''} schedule-slide-${font}">
