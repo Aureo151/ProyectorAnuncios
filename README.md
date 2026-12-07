@@ -1,0 +1,57 @@
+# ProyectorAnuncios
+
+Panel para preparar y proyectar los anuncios, las fotos, el itinerario semanal y los versículos de la iglesia. **Programa del sábado** reúne ese contenido en el orden en que se quiere mostrar.
+
+## Cómo abrirlo
+
+Descarga o clona el repositorio y abre [`index.html`](index.html) en Chrome. Conserva las carpetas `app` y `css` junto al HTML. La aplicación se ejecuta en el navegador, sin instalar XAMPP, un servidor ni una base de datos aparte.
+
+1. Desde **Programa del sábado**, abre **Anuncios y Fotos**, **Itinerario** o **Biblia** para preparar el contenido.
+2. Usa **Añadir al programa** y regresa a **Programa del sábado**. Puedes reordenar los elementos con **Subir** y **Bajar**.
+3. Pulsa **Iniciar proyección** o **Empezar aquí**. Para avanzar y retroceder, usa los botones del panel o las flechas del teclado.
+
+Si usas una segunda pantalla, permite la ventana emergente cuando Chrome lo solicite. Si la ventana se abre en la pantalla principal, arrástrala a la segunda y pulsa **Pantalla Completa en Proyector**. `F9` pone la pantalla en negro, `F10` vuelve a la pantalla de espera y `F11` limpia el contenido proyectado.
+
+## Itinerario de Excel
+
+En **Itinerario → Elegir Excel**, importa un archivo `.xlsx`. La tabla debe incluir las columnas **Fecha** y **Predicador**. Las columnas adicionales se muestran como responsabilidades. Este es un ejemplo de cómo organizar una hoja con fechas completas.
+
+| Fecha | Predicador | Anciano de turno | Cabina |
+| --- | --- | --- | --- |
+| 6/1/2027 | Persona A | Persona B | Persona C |
+| 9/1/2027 | Persona D | Persona B | Persona C |
+
+Si el Excel usa solo números de día, incluye una columna **Día**, encabezados con los meses y el año en el archivo o en la hoja. El importador reconoce celdas combinadas en las columnas de responsables y agrupa los cultos por la semana que termina el sábado.
+
+**Editar** permite corregir predicadores y responsables. Los cambios se guardan en el navegador y el Excel original queda intacto. Si esa semana ya está en el programa, la corrección se refleja allí y también en la proyección en curso.
+
+## Organización del código
+
+El proyecto sigue MVC. Los modelos preparan y guardan datos, las vistas construyen la interfaz y los controladores conectan los botones con los datos y la proyección.
+
+| Archivo | Responsabilidad |
+| --- | --- |
+| [`index.html`](index.html) | Contiene el panel y la pantalla del proyector. Carga los scripts en orden y entra en modo proyector con `?projector=1`. |
+| [`css/styles.css`](css/styles.css) | Contiene los estilos propios, las animaciones, la cintilla y el diseño de las diapositivas del itinerario. |
+| [`app/models/projectorModel.js`](app/models/projectorModel.js) | Maneja el estado de anuncios, fotos, Biblia, programa y proyección, junto con el almacenamiento del navegador. |
+| [`app/models/scheduleModel.js`](app/models/scheduleModel.js) | Lee el Excel, agrupa los turnos por sábado y genera las diapositivas del itinerario. |
+| [`app/views/panelView.js`](app/views/panelView.js) | Dibuja las tarjetas, los resultados bíblicos y el programa. |
+| [`app/views/projectionView.js`](app/views/projectionView.js) | Usa el mismo generador de diapositivas para la vista previa y la ventana del proyector. |
+| [`app/views/scheduleView.js`](app/views/scheduleView.js) | Muestra las semanas y el formulario para editar predicadores y responsables. |
+| [`app/controllers/projectorController.js`](app/controllers/projectorController.js) | Conecta el panel con el modelo, ejecuta el programa y sincroniza las ventanas. |
+| [`app/controllers/scheduleController.js`](app/controllers/scheduleController.js) | Maneja la selección del Excel y de la semana, la edición y el envío al programa. |
+| [`app/vendor/`](app/vendor/) | Incluye una copia de SheetJS para leer el Excel localmente y [su licencia](app/vendor/SheetJS-LICENSE.txt). |
+
+Al pulsar **Iniciar proyección**, el controlador convierte el programa en una sola lista de diapositivas. `projectSlides()` inicia la presentación y `broadcastLiveState()` envía la diapositiva activa, el modo de pantalla y la cintilla al proyector mediante `BroadcastChannel` o `postMessage`. La proyección y la vista previa se actualizan a partir de ese estado.
+
+## Datos y conexión
+
+| Dónde | Qué se guarda |
+| --- | --- |
+| `localStorage` | Anuncios de texto, itinerario importado y editado, programa y configuración de proyección. Las fotos predeterminadas se referencian por su ID. |
+| `IndexedDB` | Fotos marcadas con **Conservar** y biblias completas descargadas o importadas. |
+| Memoria del panel | Fotos nuevas de la sesión. Al cerrar o recargar el panel desaparecen, incluso si se habían añadido al programa. |
+
+Usa **Conservar** para dejar una foto como predeterminada y **Dejar temporal** para que desaparezca al terminar la sesión. Los datos guardados pertenecen al navegador en el que se prepararon.
+
+El lector de Excel está incluido en el proyecto. Tailwind, los íconos de Lucide y las fuentes de Google se cargan por internet. Las consultas en línea de RV1960 también requieren conexión.
