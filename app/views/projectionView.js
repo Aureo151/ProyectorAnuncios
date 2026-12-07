@@ -32,6 +32,25 @@ const ProjectorProjectionView = (() => {
         </div>`;
     }
 
+    function buildScheduleHTML(slide, live, isMini, tickerHTML) {
+      const rows = slide.rows.map(({ label, value }) => `
+        <div class="schedule-slide-row">
+          <dt>${escapeHtml(label)}</dt>
+          <dd class="${value ? '' : 'schedule-slide-pending'}">${escapeHtml(value || 'Por confirmar')}</dd>
+        </div>`).join('');
+      const dense = slide.rows.some(({ value }) => value.length > 65);
+      const font = live.fontSize === 'lg' ? 'lg' : live.fontSize === 'sm' ? 'sm' : 'md';
+      return `
+        <div class="schedule-slide ${THEMES.navy} fade-enter ${isMini ? 'schedule-slide-mini' : ''} ${tickerHTML ? 'schedule-slide-ticker' : ''} ${dense ? 'schedule-slide-dense' : ''} schedule-slide-${font}">
+          <div class="schedule-slide-content">
+            <p class="schedule-slide-date">${escapeHtml(slide.dateLabel)}</p>
+            <h2>${escapeHtml(slide.title)}</h2>
+            <dl>${rows}</dl>
+          </div>
+          ${tickerHTML}
+        </div>`;
+    }
+
     function buildSlideHTML(liveObj, churchName, isMini = false) {
       if (liveObj.mode === 'blackout') {
         return `<div class="w-full h-full bg-black"></div>`;
@@ -57,9 +76,11 @@ const ProjectorProjectionView = (() => {
       if (!current) return `<div class="w-full h-full bg-black"></div>`;
 
       if (liveObj.mode === 'clear') {
-        const bg = current.type === 'text' ? (THEMES[current.theme] || THEMES.navy) : 'bg-black';
+        const bg = ['text', 'schedule'].includes(current.type) ? (THEMES[current.theme] || THEMES.navy) : 'bg-black';
         return `<div class="w-full h-full ${bg} relative overflow-hidden">${tickerHTML}</div>`;
       }
+
+      if (current.type === 'schedule') return buildScheduleHTML(current, liveObj, isMini, tickerHTML);
 
       if (current.type === 'photo') {
         return `

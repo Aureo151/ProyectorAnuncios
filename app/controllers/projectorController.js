@@ -160,6 +160,55 @@
       }
     }
 
+    function updateProgram() {
+      saveServiceQueue();
+      renderServiceQueue(state.serviceQueue);
+    }
+
+    function programSchedule(week) {
+      if (state.serviceQueue.some(item => item.scheduleDate === week.saturday)) return false;
+      state.serviceQueue.push({
+        label: ScheduleModel.weekLabel(week.saturday),
+        sublabel: 'Itinerario semanal',
+        scheduleDate: week.saturday,
+        slides: ScheduleModel.makeSlides(week)
+      });
+      updateProgram();
+      return true;
+    }
+
+    function refreshProgramWeeks(weeks) {
+      const byDate = new Map(weeks.map(week => [week.saturday, week]));
+      const items = state.serviceQueue.filter(item => byDate.has(item.scheduleDate));
+      if (!items.length) return;
+      for (const item of items) {
+        item.slides = ScheduleModel.makeSlides(byDate.get(item.scheduleDate));
+      }
+      updateProgram();
+    }
+
+    function refreshProjectedWeek(slides) {
+      const date = slides[0]?.saturday;
+      if (!date) return;
+      const matches = slide => slide.type === 'schedule' && slide.saturday === date;
+      const start = state.live.slides.findIndex(matches);
+      if (start < 0) return;
+      let end = start + 1;
+      while (end < state.live.slides.length && matches(state.live.slides[end])) end++;
+      state.live.slides = [...state.live.slides.slice(0, start), ...slides, ...state.live.slides.slice(end)];
+      if (state.live.slideIndex >= end) state.live.slideIndex += slides.length - (end - start);
+      else if (state.live.slideIndex >= start) state.live.slideIndex = Math.min(state.live.slideIndex, start + slides.length - 1);
+      broadcastLiveState();
+    }
+
+    function startProgram(index = 0) {
+      const slides = state.serviceQueue.flatMap(item => item.slides);
+      if (!slides.length) return;
+      const offset = state.serviceQueue.slice(0, index).reduce((total, item) => total + item.slides.length, 0);
+      if (carouselTimer) toggleCarousel();
+      projectSlides(slides, offset);
+    }
+
     function bindProjectionControls() {
       // Selector de Pantalla (Secundaria vs Principal)
       const screenSel = document.getElementById('screenTargetSelect');
@@ -332,6 +381,18 @@
       renderAnnouncements(getAllMediaItems());
       renderServiceQueue(state.serviceQueue);
       renderLivePreview(state.live, state.churchName);
+      ScheduleController.init({
+        project(slides) {
+          if (carouselTimer) toggleCarousel();
+          projectSlides(slides);
+        },
+        queue: programSchedule,
+        refresh(week) {
+          refreshProgramWeeks([week]);
+          refreshProjectedWeek(ScheduleModel.makeSlides(week));
+        },
+        importedWeeks: refreshProgramWeeks
+      });
 
       // Poblar selector de libros
       const bookSel = document.getElementById('bibleBookSelect');
@@ -351,11 +412,21 @@
           document.querySelectorAll('.tab-btn').forEach(b => {
             b.classList.remove('bg-adventist-blue', 'text-white', 'shadow');
             b.classList.add('text-slate-300');
+            b.removeAttribute('aria-current');
           });
           btn.classList.add('bg-adventist-blue', 'text-white', 'shadow');
           btn.classList.remove('text-slate-300');
+          btn.setAttribute('aria-current', 'true');
           document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
           document.getElementById(`tab-${target}`).classList.remove('hidden');
+        });
+      });
+
+      document.querySelectorAll('[data-open-tab]').forEach(button => {
+        button.addEventListener('click', () => {
+          const tab = document.querySelector(`.tab-btn[data-tab="${button.dataset.openTab}"]`);
+          tab.click();
+          tab.focus();
         });
       });
 
@@ -409,9 +480,8 @@
         } else if (btn.dataset.action === 'queue-item') {
           const item = items[idx];
           state.serviceQueue.push({ label: item.title, sublabel: item.type === 'photo' ? 'Fotografía' : item.dept, slides: [item] });
-          saveServiceQueue();
-          renderServiceQueue(state.serviceQueue);
-          showToast('Agregado al Orden del Culto.', 'success');
+          updateProgram();
+          showToast('Añadido a Programa del sábado.', 'success');
         } else if (btn.dataset.action === 'delete-item') {
           await removeMediaItem(id);
           renderAnnouncements(getAllMediaItems());
@@ -492,9 +562,8 @@
           projectSlides(slides, 0);
         } else if (btn.dataset.action === 'queue-verse') {
           state.serviceQueue.push({ label: `${v.bookName} ${v.chapter}:${v.verse}`, sublabel: `Biblia ${state.bibleVersion}`, slides });
-          saveServiceQueue();
-          renderServiceQueue(state.serviceQueue);
-          showToast('Versículo agregado al Orden del Culto.', 'success');
+          updateProgram();
+          showToast('Versículo añadido a Programa del sábado.', 'success');
         }
       });
 
@@ -506,24 +575,36 @@
         projectSlides(slides, 0);
       });
 
-      // Orden del Culto acciones
-      document.getElementById('serviceQueueList').addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-action]');
-        if (!btn) return;
-        const idx = parseInt(btn.dataset.idx, 10);
-        if (btn.dataset.action === 'project-queue') {
-          if (carouselTimer) toggleCarousel();
-          projectSlides(state.serviceQueue[idx].slides, 0);
-        } else if (btn.dataset.action === 'remove-queue') {
-          state.serviceQueue.splice(idx, 1);
-          saveServiceQueue();
-          renderServiceQueue(state.serviceQueue);
+      document.getElementById('btnStartProgram').addEventListener('click', () => startProgram());
+      document.getElementById('serviceQueueList').addEventListener('click', event => {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+        const index = Number(button.dataset.idx);
+        const item = state.serviceQueue[index];
+        if (!item) return;
+        const action = button.dataset.action;
+        if (action === 'project-queue') {
+          startProgram(index);
+        } else if (action === 'remove-queue') {
+          state.serviceQueue.splice(index, 1);
+          updateProgram();
+          const next = Math.min(index, state.serviceQueue.length - 1);
+          const focus = document.querySelector(`#serviceQueueList [data-action="remove-queue"][data-idx="${next}"]`)
+            || document.querySelector('[data-open-tab="schedule"]');
+          focus.focus();
+        } else {
+          const next = index + (action === 'move-up' ? -1 : 1);
+          if (!state.serviceQueue[next]) return;
+          [state.serviceQueue[index], state.serviceQueue[next]] = [state.serviceQueue[next], item];
+          updateProgram();
+          const row = document.getElementById('serviceQueueList').children[next];
+          (row.querySelector(`[data-action="${action}"]:enabled`) || row.querySelector('[data-action="project-queue"]')).focus();
         }
       });
       document.getElementById('btnClearQueue').addEventListener('click', () => {
         state.serviceQueue = [];
-        saveServiceQueue();
-        renderServiceQueue(state.serviceQueue);
+        updateProgram();
+        document.querySelector('[data-open-tab="schedule"]').focus();
       });
 
       // Controles en Vivo y Proyector

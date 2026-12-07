@@ -73,8 +73,13 @@
         </div>
 
         <!-- Pestañas Principales -->
-        <nav class="flex items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800" aria-label="Secciones">
-          <button type="button" data-tab="announcements" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 bg-adventist-blue text-white shadow">
+        <nav class="flex flex-wrap items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800" aria-label="Secciones">
+          <button type="button" data-tab="service" aria-current="true" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition flex items-center gap-1.5">
+            <i data-lucide="list-ordered" class="w-4 h-4"></i>
+            <span>Programa del sábado</span>
+            <span id="queueCountBadge" class="ml-0.5 px-1.5 py-0.2 text-[10px] rounded-full bg-slate-800 text-amber-300">0</span>
+          </button>
+          <button type="button" data-tab="announcements" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 transition flex items-center gap-1.5">
             <i data-lucide="megaphone" class="w-4 h-4"></i>
             <span>Anuncios y Fotos</span>
           </button>
@@ -82,10 +87,9 @@
             <i data-lucide="book-open" class="w-4 h-4"></i>
             <span>Biblia</span>
           </button>
-          <button type="button" data-tab="service" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition flex items-center gap-1.5">
-            <i data-lucide="list-ordered" class="w-4 h-4"></i>
-            <span>Orden del Culto</span>
-            <span id="queueCountBadge" class="ml-0.5 px-1.5 py-0.2 text-[10px] rounded-full bg-slate-800 text-amber-300">0</span>
+          <button type="button" data-tab="schedule" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition flex items-center gap-1.5">
+            <i data-lucide="calendar-days" class="w-4 h-4"></i>
+            <span>Itinerario</span>
           </button>
         </nav>
 
@@ -123,7 +127,36 @@
       <section class="lg:col-span-8 flex flex-col gap-4">
 
         <!-- ==================== TAB 1: ANUNCIOS Y FOTOS ==================== -->
-        <div id="tab-announcements" class="tab-panel space-y-4">
+        <div id="tab-service" class="tab-panel space-y-4">
+          <section class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900" aria-labelledby="programTitle">
+            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 p-4 sm:p-5">
+              <div>
+                <h2 id="programTitle" class="text-lg font-bold text-white">Programa del sábado</h2>
+                <p class="mt-1 text-sm text-slate-400">Prepara el orden y usa «Siguiente» para pasar todo en pantalla.</p>
+              </div>
+              <button id="btnStartProgram" type="button" class="flex items-center gap-2 rounded-lg bg-amber-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-amber-500 disabled:bg-slate-800 disabled:text-slate-500" disabled>
+                <i data-lucide="play" class="h-4 w-4"></i> Iniciar proyección
+              </button>
+            </div>
+            <div class="p-4 sm:p-5">
+              <div class="mb-4 flex flex-wrap items-center gap-2">
+                <button type="button" data-open-tab="schedule" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">
+                  <i data-lucide="calendar-days" class="h-4 w-4 text-amber-300"></i> Agregar itinerario
+                </button>
+                <button type="button" data-open-tab="announcements" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">
+                  <i data-lucide="megaphone" class="h-4 w-4 text-amber-300"></i> Agregar anuncios o fotos
+                </button>
+                <button type="button" data-open-tab="bible" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">
+                  <i data-lucide="book-open" class="h-4 w-4 text-amber-300"></i> Agregar versículo
+                </button>
+              </div>
+              <ol id="serviceQueueList" class="space-y-2" aria-label="Orden de proyección"></ol>
+              <button id="btnClearQueue" type="button" class="mt-4 rounded-lg px-2 py-1 text-xs font-semibold text-slate-400 hover:bg-rose-500/10 hover:text-rose-300" hidden>Vaciar programa</button>
+            </div>
+          </section>
+        </div>
+
+        <div id="tab-announcements" class="tab-panel hidden space-y-4">
           <!-- Barra de Creación / Subida -->
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -293,20 +326,56 @@
           </div>
         </div>
 
-        <!-- ==================== TAB 3: ORDEN DEL CULTO ==================== -->
-        <div id="tab-service" class="tab-panel hidden space-y-4">
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="text-base font-semibold text-white">Orden del Culto (Cola de Proyección)</h2>
-                <p class="text-xs text-slate-400">Agrega anuncios o versículos desde las otras pestañas para llevar el programa paso a paso.</p>
+        <div id="tab-schedule" class="tab-panel hidden space-y-4">
+          <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5" aria-labelledby="scheduleTitle">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <h2 id="scheduleTitle" class="text-base font-semibold text-white">Itinerario semanal</h2>
+                <p id="scheduleFileName" class="mt-1 break-all text-xs text-slate-400"></p>
               </div>
-              <button id="btnClearQueue" type="button" class="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold transition">
-                Vaciar Orden
+              <button id="btnChooseSchedule" type="button" class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
+                <i data-lucide="file-spreadsheet" class="h-4 w-4 text-emerald-300"></i>
+                Elegir Excel
+              </button>
+              <input id="scheduleFileInput" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-end gap-2 border-t border-slate-800 pt-4">
+              <label class="flex min-w-0 max-w-full flex-1 flex-col gap-1.5 text-xs font-semibold text-slate-300">
+                Semana que termina el sábado
+                <select id="scheduleWeekSelect" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white disabled:opacity-50"></select>
+              </label>
+              <button id="btnEditSchedule" type="button" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
+                <i data-lucide="pencil" class="h-3.5 w-3.5"></i> Editar
+              </button>
+              <button id="btnQueueSchedule" type="button" class="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50">
+                <i data-lucide="list-plus" class="h-3.5 w-3.5"></i> Añadir al programa
+              </button>
+              <button id="btnProjectSchedule" type="button" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
+                <i data-lucide="cast" class="h-3.5 w-3.5"></i> Proyectar ahora
               </button>
             </div>
-            <div id="serviceQueueList" class="space-y-2"></div>
-          </div>
+
+            <p id="scheduleStatus" role="status" class="mt-2 text-xs text-slate-300"></p>
+            <p id="scheduleEmpty" class="mt-4 rounded-xl border border-dashed border-slate-700 px-4 py-5 text-center text-sm text-slate-400">Elige un archivo .xlsx con el itinerario para ver las fechas y los responsables.</p>
+            <form id="scheduleForm" class="mt-4 space-y-4" hidden>
+              <div class="space-y-2">
+                <h3 class="text-sm font-semibold text-amber-300">Predicadores</h3>
+                <div id="schedulePreachersList" class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3"></div>
+              </div>
+              <div id="scheduleDuties" class="space-y-2">
+                <h3 class="text-sm font-semibold text-amber-300">Responsables de la semana</h3>
+                <div id="scheduleDutiesList" class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3"></div>
+              </div>
+              <div id="scheduleEditActions" hidden>
+                <div class="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+                  <button type="submit" class="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-500">Guardar cambios</button>
+                  <button id="btnCancelScheduleEdit" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700">Cancelar</button>
+                  <span class="text-xs text-slate-400">Los cambios se guardan en este navegador.</span>
+                </div>
+              </div>
+            </form>
+          </section>
         </div>
       </section>
 
@@ -414,6 +483,10 @@
   <script src="app/models/projectorModel.js"></script>
   <script src="app/views/projectionView.js"></script>
   <script src="app/views/panelView.js"></script>
+  <script src="app/vendor/xlsx.mini.min.js"></script>
+  <script src="app/models/scheduleModel.js"></script>
+  <script src="app/views/scheduleView.js"></script>
+  <script src="app/controllers/scheduleController.js"></script>
   <script src="app/controllers/projectorController.js"></script>
 </body>
 </html>

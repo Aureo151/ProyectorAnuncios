@@ -37,12 +37,12 @@ const ProjectorPanelView = (() => {
         return `
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-2 hover:border-slate-700 transition">
             ${preview}
-            <div class="flex items-center justify-between gap-1 pt-0.5">
+            <div class="flex flex-wrap items-center gap-1 pt-0.5">
               <button type="button" data-action="project-item" data-id="${item.id}" class="flex-1 px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold transition flex items-center justify-center gap-1">
                 <i data-lucide="cast" class="w-3 h-3"></i> Proyectar
               </button>
-              <button type="button" data-action="queue-item" data-id="${item.id}" title="Agregar al Orden del Culto" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition">
-                <i data-lucide="list-plus" class="w-3.5 h-3.5"></i>
+              <button type="button" data-action="queue-item" data-id="${item.id}" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition">
+                <i data-lucide="list-plus" class="w-3.5 h-3.5"></i> Añadir al programa
               </button>
               <button type="button" data-action="delete-item" data-id="${item.id}" title="Eliminar" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 text-[11px] transition">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -75,12 +75,12 @@ const ProjectorPanelView = (() => {
                 <p class="text-xs sm:text-sm text-slate-200 leading-relaxed mt-0.5">${escapeHtml(v.text)}</p>
               </div>
             </div>
-            <div class="flex items-center gap-1 shrink-0">
+            <div class="flex flex-wrap items-center gap-1">
               <button type="button" data-action="project-verse" data-idx="${idx}" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold transition flex items-center gap-1">
                 <i data-lucide="cast" class="w-3 h-3"></i> Proyectar
               </button>
-              <button type="button" data-action="queue-verse" data-idx="${idx}" title="Agregar al Orden del Culto" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition">
-                <i data-lucide="list-plus" class="w-3.5 h-3.5"></i>
+              <button type="button" data-action="queue-verse" data-idx="${idx}" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition">
+                <i data-lucide="list-plus" class="w-3.5 h-3.5"></i> Añadir al programa
               </button>
             </div>
           </div>`;
@@ -101,28 +101,38 @@ const ProjectorPanelView = (() => {
       }
     }
 
-    // ==================== ORDEN DEL CULTO ====================
     function renderServiceQueue(queue) {
       document.getElementById('queueCountBadge').textContent = queue.length;
+      document.getElementById('btnStartProgram').disabled = !queue.length;
+      document.getElementById('btnClearQueue').hidden = !queue.length;
       const list = document.getElementById('serviceQueueList');
       if (!queue.length) {
-        list.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Tu orden del culto está vacío. Usa el botón <strong class="text-slate-200">+</strong> en cualquier anuncio o versículo para agregarlo aquí.</div>`;
+        list.innerHTML = '<li class="rounded-xl border border-dashed border-slate-700 px-4 py-7 text-center text-sm text-slate-400">Todavía no hay contenido en el programa.</li>';
         return;
       }
-      list.innerHTML = queue.map((q, idx) => `
-        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0">
-            <span class="w-6 h-6 rounded-full bg-slate-800 text-amber-300 text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
-            <div class="min-w-0">
-              <p class="text-xs font-bold text-white truncate">${escapeHtml(q.label)}</p>
-              <p class="text-[11px] text-slate-400 truncate">${escapeHtml(q.sublabel || '')}</p>
+      list.innerHTML = queue.map((item, index) => {
+        const move = (direction, label, disabled) => `
+          <button type="button" data-action="move-${direction}" data-idx="${index}" ${disabled ? 'disabled' : ''}
+                  class="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40">
+            <i data-lucide="arrow-${direction}" class="h-3.5 w-3.5"></i> ${label}
+          </button>`;
+        return `
+          <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3">
+            <div class="flex min-w-0 items-center gap-3">
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-amber-300" aria-hidden="true">${index + 1}</span>
+              <div class="min-w-0">
+                <p class="break-words text-sm font-semibold text-white">${escapeHtml(item.label)}</p>
+                <p class="text-xs text-slate-400">${escapeHtml(item.sublabel || '')}</p>
+              </div>
             </div>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" data-action="project-queue" data-idx="${idx}" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold">Proyectar</button>
-            <button type="button" data-action="remove-queue" data-idx="${idx}" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 text-[11px]"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-          </div>
-        </div>`).join('');
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${move('up', 'Subir', index === 0)}
+              ${move('down', 'Bajar', index === queue.length - 1)}
+              <button type="button" data-action="project-queue" data-idx="${index}" class="rounded-md border border-amber-500/30 px-2 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-600/20">Empezar aquí</button>
+              <button type="button" data-action="remove-queue" data-idx="${index}" class="rounded-md px-2 py-1.5 text-xs font-medium text-slate-400 hover:bg-rose-900/40 hover:text-rose-300">Quitar</button>
+            </div>
+          </li>`;
+      }).join('');
       lucide.createIcons();
     }
 
