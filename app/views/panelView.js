@@ -27,7 +27,10 @@ const ProjectorPanelView = (() => {
       grid.innerHTML = items.map((item) => {
         const isPhoto = item.type === 'photo';
         const preview = isPhoto
-          ? `<img src="${item.dataUrl}" alt="${escapeHtml(item.title)}" class="w-full h-28 object-cover rounded-lg border border-slate-700" />`
+          ? `<div class="relative">
+               <img src="${item.dataUrl}" alt="${escapeHtml(item.title)}" class="w-full h-28 object-cover rounded-lg border border-slate-700" />
+               <span class="absolute bottom-1.5 left-1.5 rounded bg-slate-950/95 px-2 py-1 text-[10px] font-semibold ${item.retained ? 'text-amber-300' : 'text-slate-200'}">${item.retained ? 'Predeterminada' : 'De esta sesión'}</span>
+             </div>`
           : `<div class="w-full h-28 rounded-lg ${THEMES[item.theme] || THEMES.navy} p-3 flex flex-col justify-between border border-white/10">
                <span class="text-[10px] font-semibold text-amber-300 uppercase truncate">${escapeHtml(item.dept)}</span>
                <p class="text-xs font-bold text-white line-clamp-2">${escapeHtml(item.title)}</p>
@@ -44,6 +47,9 @@ const ProjectorPanelView = (() => {
               <button type="button" data-action="queue-item" data-id="${item.id}" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] transition">
                 <i data-lucide="list-plus" class="w-3.5 h-3.5"></i> Añadir al programa
               </button>
+              ${isPhoto ? `<button type="button" data-action="retain-photo" data-id="${item.id}" class="px-2 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold disabled:opacity-50">
+                ${item.retained ? 'Dejar temporal' : 'Conservar'}
+              </button>` : ''}
               <button type="button" data-action="delete-item" data-id="${item.id}" title="Eliminar" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 text-[11px] transition">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>

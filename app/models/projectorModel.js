@@ -43,15 +43,15 @@ const ProjectorModel = (() => {
       });
     }
 
-    function idbGetAll(storeName) {
+    function idbGetAll(storeName, fallback = []) {
       return new Promise((resolve) => {
-        if (!idb) return resolve([]);
+        if (!idb) return resolve(fallback);
         try {
           const tx = idb.transaction(storeName, 'readonly');
           const req = tx.objectStore(storeName).getAll();
           req.onsuccess = () => resolve(req.result || []);
-          req.onerror = () => resolve([]);
-        } catch (e) { resolve([]); }
+          req.onerror = () => resolve(fallback);
+        } catch (e) { resolve(fallback); }
       });
     }
 
@@ -190,7 +190,7 @@ const ProjectorModel = (() => {
     const state = {
       churchName: safeStorageGet('iasd_church_name', 'Iglesia Adventista del Séptimo Día'),
       announcements: safeStorageGet('iasd_announcements', DEFAULT_ANNOUNCEMENTS),
-      photos: [], // cargado de IndexedDB
+      photos: [],
       serviceQueue: safeStorageGet('iasd_service_queue', []),
       bibles: { RV1960: null, NVI: null }, // biblias completas si se descargaron/importaron
       bibleVersion: 'RV1960',
@@ -210,23 +210,29 @@ const ProjectorModel = (() => {
       return [...state.announcements, ...state.photos];
     }
 
+    let photoSession = 0;
+
     async function addPhotoFiles(files) {
+      const session = photoSession;
       let added = 0;
       for (const file of files) {
         if (!file.type.startsWith('image/')) continue;
         const dataUrl = await new Promise((res) => {
           const reader = new FileReader();
           reader.onload = () => res(reader.result);
+          reader.onerror = reader.onabort = () => res(null);
           reader.readAsDataURL(file);
         });
+        if (session !== photoSession) return 0;
+        if (!dataUrl) continue;
         const photoItem = {
           id: 'photo-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
           type: 'photo',
+          retained: false,
           title: file.name.replace(/\.[^.]+$/, ''),
           dataUrl
         };
         state.photos.unshift(photoItem);
-        await idbPut('photos', photoItem);
         added++;
       }
       return added;
@@ -379,13 +385,82 @@ const ProjectorModel = (() => {
       }));
     }
 
+    function photoReferences() {
+      const ids = new Set(state.photos.filter(photo => photo.retained).map(photo => photo.id));
+      // Stored playlists reference IndexedDB instead of storing a second copy of each image.
+      return slide => slide.type !== 'photo' ? slide
+        : ids.has(slide.id) ? { type: 'photo', id: slide.id } : null;
+    }
+
+    function restorePhotos(photos) {
+      const byId = new Map(photos.map(photo => [photo.id, photo]));
+      return slide => slide.type === 'photo' ? byId.get(slide.id) : slide;
+    }
+
+    function mapProgram(queue, mapSlide) {
+      return queue.map(item => ({ ...item, slides: item.slides.map(mapSlide).filter(Boolean) }))
+        .filter(item => item.slides.length);
+    }
+
+    function mapLive(live, mapSlide) {
+      const mapped = live.slides.map(mapSlide);
+      const slides = mapped.filter(Boolean);
+      const hasCurrent = Boolean(mapped[live.slideIndex]);
+      const mode = !hasCurrent && ['slide', 'clear'].includes(live.mode) ? 'standby' : live.mode;
+      const slideIndex = hasCurrent ? mapped.slice(0, live.slideIndex).filter(Boolean).length : 0;
+      return { ...live, mode, slides, slideIndex };
+    }
+
+    async function restoreStoredLive(live) {
+      if (!live.slides.some(slide => slide.type === 'photo')) return live;
+      if (!idb) await openIDB();
+      return mapLive(live, restorePhotos(await idbGetAll('photos')));
+    }
+
     async function loadLibrary() {
       await openIDB();
-      state.photos = await idbGetAll('photos');
+      const savedPhotos = await idbGetAll('photos', null);
+      if (savedPhotos) {
+        state.photos = savedPhotos.map(photo => ({ ...photo, retained: true }));
+        const restore = restorePhotos(state.photos);
+        const storedQueue = safeStorageGet('iasd_service_queue', state.serviceQueue);
+        const storedLive = safeStorageGet('iasd_live_state', state.live);
+        state.serviceQueue = mapProgram(storedQueue, restore);
+        state.live = mapLive(storedLive, restore);
+
+        const inlinePhoto = slide => slide.type === 'photo' && slide.dataUrl;
+        if (storedQueue.some(item => item.slides.some(inlinePhoto))) saveServiceQueue();
+        if (storedLive.slides.some(inlinePhoto)) saveLiveState();
+      }
       const savedBibles = await idbGetAll('bibles');
       for (const { version, verses } of savedBibles) {
         if (version && Array.isArray(verses)) state.bibles[version] = verses;
       }
+    }
+
+    async function setPhotoRetention(photo, retained) {
+      const saved = retained ? await idbPut('photos', { ...photo, retained })
+        : await idbDelete('photos', photo.id);
+      if (!saved) return false;
+      photo.retained = retained;
+      saveServiceQueue();
+      saveLiveState();
+      return true;
+    }
+
+    function removePhotos(shouldRemove) {
+      const keep = slide => slide.type === 'photo' && shouldRemove(slide) ? null : slide;
+      state.photos = state.photos.filter(photo => !shouldRemove(photo));
+      state.serviceQueue = mapProgram(state.serviceQueue, keep);
+      state.live = mapLive(state.live, keep);
+    }
+
+    function endPhotoSession() {
+      photoSession++;
+      const temporary = new Set(state.photos.filter(photo => !photo.retained).map(photo => photo.id));
+      if (!temporary.size) return false;
+      removePhotos(photo => temporary.has(photo.id));
+      return true;
     }
 
     function addAnnouncement(announcement) {
@@ -393,15 +468,21 @@ const ProjectorModel = (() => {
       safeStorageSet('iasd_announcements', state.announcements);
     }
 
-    async function removeMediaItem(id) {
-      state.announcements = state.announcements.filter(item => item.id !== id);
-      state.photos = state.photos.filter(item => item.id !== id);
-      safeStorageSet('iasd_announcements', state.announcements);
-      await idbDelete('photos', id);
+    async function removeMediaItem(item) {
+      if (item.type === 'photo') {
+        if (item.retained && !(await idbDelete('photos', item.id))) return false;
+        removePhotos(photo => photo.id === item.id);
+        saveServiceQueue();
+        saveLiveState();
+      } else {
+        state.announcements = state.announcements.filter(announcement => announcement.id !== item.id);
+        safeStorageSet('iasd_announcements', state.announcements);
+      }
+      return true;
     }
 
     function saveServiceQueue() {
-      safeStorageSet('iasd_service_queue', state.serviceQueue);
+      safeStorageSet('iasd_service_queue', mapProgram(state.serviceQueue, photoReferences()));
     }
 
     async function saveBible(version, verses) {
@@ -410,7 +491,7 @@ const ProjectorModel = (() => {
     }
 
     function saveLiveState() {
-      safeStorageSet('iasd_live_state', state.live);
+      safeStorageSet('iasd_live_state', mapLive(state.live, photoReferences()));
     }
 
     function setTargetScreen(screen) {
@@ -426,6 +507,6 @@ const ProjectorModel = (() => {
     return {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, fetchRV1960,
-      saveBible, saveLiveState, setTargetScreen, setChurchName
+      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName
     };
 })();

@@ -4,7 +4,7 @@
     const {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, fetchRV1960,
-      saveBible, saveLiveState, setTargetScreen, setChurchName
+      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName
     } = ProjectorModel;
     const { renderLivePreview, renderProjectorStage } = ProjectorProjectionView;
     const {
@@ -258,7 +258,7 @@
       const added = await addPhotoFiles(files);
       if (added) {
         renderAnnouncements(getAllMediaItems());
-        showToast(`${added} fotografía(s) lista(s) para proyectar.`, 'success');
+        showToast(`${added} foto(s) añadida(s) a esta sesión.`, 'success');
       }
     }
 
@@ -341,25 +341,38 @@
         });
         showFsBtnTemporarily();
 
+        let incomingVersion = 0;
         function applyIncomingUpdate(data) {
           if (data && data.type === 'LIVE_UPDATE') {
+            incomingVersion++;
             state.live = data.live;
             state.churchName = data.churchName || state.churchName;
             renderProjectorStage(state.live, state.churchName);
           }
         }
-        renderProjectorStage(state.live, state.churchName);
-        if (window.electronAPI && window.electronAPI.onLiveUpdate) {
-          window.electronAPI.onLiveUpdate((data) => applyIncomingUpdate(data));
+        async function showStoredLive(live) {
+          const version = ++incomingVersion;
+          const restored = await restoreStoredLive(live);
+          if (version !== incomingVersion) return;
+          state.live = restored;
+          renderProjectorStage(state.live, state.churchName);
+        }
+
+        const hasElectronUpdates = Boolean(window.electronAPI?.onLiveUpdate);
+        if (hasElectronUpdates) {
+          window.electronAPI.onLiveUpdate(applyIncomingUpdate);
           fsBtn.classList.add('hidden');
         }
         if (bc) bc.onmessage = (ev) => applyIncomingUpdate(ev.data);
         window.addEventListener('message', (ev) => applyIncomingUpdate(ev.data));
-        window.addEventListener('storage', (ev) => {
-          if (ev.key === 'iasd_live_state' && ev.newValue) {
-            try { state.live = JSON.parse(ev.newValue); renderProjectorStage(state.live, state.churchName); } catch (e) {}
-          }
-        });
+        if (!bc && !window.opener && !hasElectronUpdates) {
+          window.addEventListener('storage', (ev) => {
+            if (ev.key === 'iasd_live_state' && ev.newValue) {
+              try { showStoredLive(JSON.parse(ev.newValue)); } catch (e) {}
+            }
+          });
+        }
+        showStoredLive(state.live);
         if (window.opener) {
           try { window.opener.postMessage({ type: 'PROJECTOR_READY' }, '*'); } catch (e) {}
         }
@@ -374,6 +387,12 @@
       });
 
       await loadLibrary();
+      window.addEventListener('pagehide', () => {
+        if (!endPhotoSession()) return;
+        renderAnnouncements(getAllMediaItems());
+        renderServiceQueue(state.serviceQueue);
+        broadcastLiveState();
+      });
       bindProjectionControls();
 
       document.getElementById('churchNameLabel').textContent = state.churchName;
@@ -433,7 +452,11 @@
       // Subida de fotos
       const photoInput = document.getElementById('photoUploadInput');
       const dropZone = document.getElementById('dropZone');
-      photoInput.addEventListener('change', (e) => handlePhotoFiles(e.target.files));
+      photoInput.addEventListener('change', () => {
+        const files = Array.from(photoInput.files);
+        photoInput.value = '';
+        handlePhotoFiles(files);
+      });
       dropZone.addEventListener('click', () => photoInput.click());
       dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-amber-500'); });
       dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-amber-500'));
@@ -465,26 +488,52 @@
         showToast('Anuncio guardado.', 'success');
       });
 
-      // Acciones en tarjetas de Anuncios
-      document.getElementById('announcementsGrid').addEventListener('click', async (e) => {
-        const btn = e.target.closest('button[data-action]');
-        if (!btn) return;
-        const id = btn.dataset.id;
+      // Acciones en tarjetas de anuncios
+      const pendingMedia = new Set();
+      document.getElementById('announcementsGrid').addEventListener('click', async (event) => {
+        const button = event.target.closest('button[data-action]');
+        if (!button) return;
+        const id = button.dataset.id;
         const items = getAllMediaItems();
-        const idx = items.findIndex(x => x.id === id);
-        if (idx === -1) return;
+        const index = items.findIndex(item => item.id === id);
+        if (index === -1 || pendingMedia.has(id)) return;
+        const item = items[index];
+        const action = button.dataset.action;
 
-        if (btn.dataset.action === 'project-item') {
+        if (action === 'project-item') {
           if (carouselTimer) toggleCarousel();
-          projectSlides(items, idx);
-        } else if (btn.dataset.action === 'queue-item') {
-          const item = items[idx];
+          projectSlides(items, index);
+          return;
+        }
+        if (action === 'queue-item') {
           state.serviceQueue.push({ label: item.title, sublabel: item.type === 'photo' ? 'Fotografía' : item.dept, slides: [item] });
           updateProgram();
           showToast('Añadido a Programa del sábado.', 'success');
-        } else if (btn.dataset.action === 'delete-item') {
-          await removeMediaItem(id);
+          return;
+        }
+
+        pendingMedia.add(id);
+        button.disabled = true;
+        try {
+          if (action === 'retain-photo') {
+            const retained = !item.retained;
+            if (await setPhotoRetention(item, retained)) {
+              showToast(retained ? 'Foto conservada como predeterminada.' : 'Foto disponible solo en esta sesión.', 'success');
+            } else {
+              showToast('No se pudo cambiar cómo se guarda la foto.', 'error');
+            }
+          } else if (action === 'delete-item') {
+            if (!await removeMediaItem(item)) {
+              showToast('No se pudo eliminar la foto.', 'error');
+            } else if (item.type === 'photo') {
+              renderServiceQueue(state.serviceQueue);
+              broadcastLiveState();
+            }
+          }
+        } finally {
+          pendingMedia.delete(id);
           renderAnnouncements(getAllMediaItems());
+          document.querySelector(`#announcementsGrid [data-id="${id}"][data-action="${action}"]`)?.focus();
         }
       });
 
