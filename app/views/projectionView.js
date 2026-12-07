@@ -1,0 +1,154 @@
+const ProjectorProjectionView = (() => {
+    'use strict';
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    // ==================== RENDERIZADO DE DIAPOSITIVAS (PROYECTOR Y MINI-MONITOR) ====================
+    const THEMES = {
+      navy: 'bg-gradient-to-br from-[#071930] via-[#0B2545] to-[#134074]',
+      gold: 'bg-gradient-to-br from-[#271803] via-[#452806] to-[#784308]',
+      forest: 'bg-gradient-to-br from-[#072219] via-[#0D3B2A] to-[#14533C]',
+      burgundy: 'bg-gradient-to-br from-[#2A0813] via-[#4A0E22] to-[#6B1531]',
+      slate: 'bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800'
+    };
+
+    function buildTickerHTML(liveObj, isMini = false) {
+      const t = liveObj.ticker;
+      if (!t || !t.enabled || !t.text || !t.text.trim()) return '';
+      const styles = {
+        gold: 'bg-amber-600/95 text-white border-t border-amber-300/60',
+        navy: 'bg-[#0B2545]/95 text-amber-200 border-t border-blue-400/40',
+        alert: 'bg-rose-700/95 text-white border-t border-rose-300/60'
+      };
+      const cls = styles[t.style] || styles.gold;
+      const pad = isMini ? 'py-1 text-[9px]' : 'py-5 md:py-7';
+      const tickerFontStyle = isMini ? '' : 'font-size: clamp(2.4rem, 4.2vw, 5.2rem); line-height: 1.15;';
+      const dur = t.speed || '18s';
+      return `
+        <div class="absolute bottom-0 inset-x-0 z-30 overflow-hidden ${cls} ${pad} font-extrabold tracking-wide shadow-2xl">
+          <div class="ticker-track drop-shadow-lg" style="--ticker-dur: ${dur}; ${tickerFontStyle}">${escapeHtml(t.text)}</div>
+        </div>`;
+    }
+
+    function buildSlideHTML(liveObj, churchName, isMini = false) {
+      if (liveObj.mode === 'blackout') {
+        return `<div class="w-full h-full bg-black"></div>`;
+      }
+      const tickerHTML = buildTickerHTML(liveObj, isMini);
+      if (liveObj.mode === 'standby') {
+        return `
+          <div class="w-full h-full ${THEMES.navy} flex flex-col items-center justify-center text-center p-6 relative overflow-hidden">
+            <div class="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,_#F59E0B_0%,_transparent_65%)]"></div>
+            <div class="${isMini ? 'w-10 h-10 mb-2' : 'w-24 h-24 mb-6'} rounded-2xl bg-white/10 border border-amber-400/40 flex items-center justify-center shadow-2xl">
+              <svg viewBox="0 0 24 24" class="${isMini ? 'w-6 h-6' : 'w-14 h-14'} text-amber-400" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2v20M5 9h14" />
+                <path d="M5 19c2.5-2 4.5-2 7 0 2.5-2 4.5-2 7 0" />
+              </svg>
+            </div>
+            <h2 class="${isMini ? 'text-xs' : 'text-5xl md:text-7xl'} font-extrabold text-white tracking-tight max-w-6xl leading-tight">${escapeHtml(churchName)}</h2>
+            <p class="${isMini ? 'text-[9px] mt-1' : 'text-2xl md:text-4xl mt-4'} text-amber-300/95 font-bold tracking-widest uppercase">Bienvenidos</p>
+            ${tickerHTML}
+          </div>`;
+      }
+
+      const current = liveObj.slides[liveObj.slideIndex];
+      if (!current) return `<div class="w-full h-full bg-black"></div>`;
+
+      if (liveObj.mode === 'clear') {
+        const bg = current.type === 'text' ? (THEMES[current.theme] || THEMES.navy) : 'bg-black';
+        return `<div class="w-full h-full ${bg} relative overflow-hidden">${tickerHTML}</div>`;
+      }
+
+      if (current.type === 'photo') {
+        return `
+          <div class="w-full h-full bg-black flex items-center justify-center relative">
+            <img src="${current.dataUrl}" alt="${escapeHtml(current.title)}" class="max-w-full max-h-full object-contain fade-enter" />
+            ${tickerHTML}
+          </div>`;
+      }
+
+      if (current.type === 'bible') {
+        const len = (current.text || '').length;
+        const scale = liveObj.fontSize === 'sm' ? 0.85 : (liveObj.fontSize === 'lg' ? 1.18 : 1.0);
+        const baseVw = len < 100 ? 4.8 : (len < 190 ? 3.9 : 3.2);
+        const vwSize = (baseVw * scale).toFixed(2);
+        const bibleStyle = isMini ? '' : `font-size: clamp(2.1rem, ${vwSize}vw, 5.8rem); line-height: 1.24;`;
+        const miniTxt = { sm: 'text-[10px]', md: 'text-[11px]', lg: 'text-xs' }[liveObj.fontSize || 'md'];
+        const hasTicker = !!(liveObj.ticker && liveObj.ticker.enabled && liveObj.ticker.text && liveObj.ticker.text.trim());
+        return `
+          <div class="w-full h-full ${THEMES.navy} flex flex-col justify-between ${isMini ? 'p-4' : (hasTicker ? 'px-8 pt-6 pb-28 md:px-14 md:pt-8 md:pb-36' : 'p-8 md:p-14')} relative overflow-hidden fade-enter">
+            <div class="absolute inset-0 opacity-15 bg-[radial-gradient(ellipse_at_top_right,_#F59E0B_0%,_transparent_60%)]"></div>
+            <div class="relative z-10 flex items-center justify-between">
+              <span class="${isMini ? 'text-[8px] px-1.5 py-0.5' : 'text-lg md:text-2xl px-5 py-1.5'} rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold tracking-wide">
+                ${escapeHtml(current.version)}
+              </span>
+              ${liveObj.slides.length > 1 ? `<span class="${isMini ? 'text-[8px]' : 'text-lg md:text-2xl font-semibold'} text-slate-300/90">${liveObj.slideIndex + 1} / ${liveObj.slides.length}</span>` : ''}
+            </div>
+            <div class="relative z-10 my-auto flex items-center justify-center text-center px-2">
+              <p class="font-serif ${isMini ? miniTxt : ''} text-white font-semibold max-w-[94%] drop-shadow-xl" style="${bibleStyle}">
+                “${escapeHtml(current.text)}”
+              </p>
+            </div>
+            <div class="relative z-10 text-center">
+              <p class="${isMini ? 'text-[10px]' : 'text-3xl md:text-5xl'} font-extrabold text-amber-300 tracking-wide drop-shadow">
+                ${escapeHtml(current.reference)}
+              </p>
+            </div>
+            ${tickerHTML}
+          </div>`;
+      }
+
+      // Anuncio en texto
+      const themeClass = THEMES[current.theme] || THEMES.navy;
+      const scaleAnn = liveObj.fontSize === 'sm' ? 0.85 : (liveObj.fontSize === 'lg' ? 1.18 : 1.0);
+      const titleStyle = isMini ? '' : `font-size: clamp(2.8rem, ${(4.8 * scaleAnn).toFixed(2)}vw, 6.2rem); line-height: 1.12;`;
+      const bodyStyle = isMini ? '' : `font-size: clamp(1.75rem, ${(2.9 * scaleAnn).toFixed(2)}vw, 3.8rem); line-height: 1.32;`;
+      const miniBody = { sm: 'text-[9px]', md: 'text-[10px]', lg: 'text-[11px]' }[liveObj.fontSize || 'md'];
+      const hasTickerAnn = !!(liveObj.ticker && liveObj.ticker.enabled && liveObj.ticker.text && liveObj.ticker.text.trim());
+      return `
+        <div class="w-full h-full ${themeClass} flex flex-col justify-between ${isMini ? 'p-4' : (hasTickerAnn ? 'px-8 pt-6 pb-28 md:px-14 md:pt-8 md:pb-36' : 'p-8 md:p-14')} relative overflow-hidden fade-enter">
+          <div class="relative z-10 flex items-center justify-between gap-3">
+            <span class="${isMini ? 'text-[8px] px-1.5 py-0.5' : 'text-lg md:text-2xl px-5 py-1.5'} rounded-full bg-white/10 border border-white/25 text-amber-300 font-bold uppercase tracking-wider">
+              ${escapeHtml(current.dept || 'Anuncio')}
+            </span>
+            ${current.schedule ? `<span class="${isMini ? 'text-[8px]' : 'text-xl md:text-3xl'} text-amber-200 font-bold">${escapeHtml(current.schedule)}</span>` : ''}
+          </div>
+          <div class="relative z-10 my-auto text-center space-y-3 md:space-y-6 max-w-[94%] mx-auto">
+            <h2 class="${isMini ? 'text-xs' : ''} font-extrabold text-white tracking-tight drop-shadow-xl" style="${titleStyle}">
+              ${escapeHtml(current.title)}
+            </h2>
+            ${current.body ? `<p class="${isMini ? miniBody : ''} text-slate-100 font-medium max-w-6xl mx-auto drop-shadow" style="${bodyStyle}">${escapeHtml(current.body)}</p>` : ''}
+          </div>
+          <div class="relative z-10 text-center">
+            <span class="${isMini ? 'text-[7px]' : 'text-sm md:text-lg'} text-white/60 font-semibold tracking-widest uppercase">${escapeHtml(churchName)}</span>
+          </div>
+          ${tickerHTML}
+        </div>`;
+    }
+
+    function renderLivePreview(live, churchName) {
+      const mini = document.getElementById('liveMiniPreview');
+      if (!mini) return;
+      mini.innerHTML = buildSlideHTML(live, churchName, true);
+
+      const statusLabel = document.getElementById('liveStatusLabel');
+      const labels = { blackout: 'Pantalla Negra', standby: 'Espera / Logo', clear: 'Solo Fondo', slide: 'En Vivo' };
+      statusLabel.textContent = labels[live.mode] || 'En Vivo';
+
+      const total = Math.max(1, live.slides.length);
+      const curr = live.slides.length ? live.slideIndex + 1 : 1;
+      document.getElementById('slideCounterLabel').textContent = `${curr} / ${total}`;
+      document.getElementById('btnPrevSlide').disabled = live.slideIndex <= 0 || live.mode !== 'slide';
+      document.getElementById('btnNextSlide').disabled = live.slideIndex >= live.slides.length - 1 || live.mode !== 'slide';
+    }
+
+    function renderProjectorStage(live, churchName) {
+      const stage = document.getElementById('projectorStage');
+      if (!stage) return;
+      stage.innerHTML = buildSlideHTML(live, churchName, false);
+    }
+
+    return { THEMES, escapeHtml, renderLivePreview, renderProjectorStage };
+})();
