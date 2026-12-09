@@ -10,7 +10,22 @@ Descarga o clona el repositorio y abre [`index.html`](index.html) en Chrome. Con
 2. Usa **Añadir al programa** y regresa a **Programa del sábado**. Puedes reordenar los elementos con **Subir** y **Bajar**.
 3. Pulsa **Iniciar proyección** o **Empezar aquí**. Para avanzar y retroceder, usa los botones del panel o las flechas del teclado.
 
-Si usas una segunda pantalla, permite la ventana emergente cuando Chrome lo solicite. Si la ventana se abre en la pantalla principal, arrástrala a la segunda y pulsa **Pantalla Completa en Proyector**. `F9` pone la pantalla en negro, `F10` vuelve a la pantalla de espera y `F11` limpia el contenido proyectado.
+En el panel, `F9` pone la proyección en negro, `F10` vuelve a la pantalla de espera y `F11` limpia el texto proyectado.
+
+### Segunda pantalla en Windows
+
+Configura las pantallas de Windows en modo **Extender**. Para que **Proyectar** envíe el contenido a **Pantalla 2** en pantalla completa, abre el panel en Chrome con un acceso directo a [`launch-projector.ps1`](app/windows/launch-projector.ps1). El panel queda disponible en el monitor principal.
+
+1. En el escritorio, haz clic derecho y elige **Nuevo → Acceso directo**.
+2. Pega el siguiente comando y sustituye `C:\ruta\ProyectorAnuncios` por la ubicación de tu carpeta.
+
+   ```text
+   powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "C:\ruta\ProyectorAnuncios\app\windows\launch-projector.ps1"
+   ```
+
+3. Ponle **Proyector de Anuncios** de nombre. Abre ese acceso, elige **Pantalla 2** y pulsa **Proyectar**.
+
+Si abres el HTML directamente, Chrome controla la ubicación y la pantalla completa según sus permisos. Puedes usar **Pantalla Completa en Proyector** si hace falta.
 
 ## Itinerario de Excel
 

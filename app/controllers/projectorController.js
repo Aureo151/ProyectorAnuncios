@@ -20,7 +20,15 @@
     let bc = null;
     try { bc = new BroadcastChannel('iasd-proyector-channel'); } catch (e) {}
 
+    const nativeToken = new URLSearchParams(window.location.search).get('windowsProjection');
+    const nativeMarker = /^[0-9a-f]{32}$/.test(nativeToken || '') ? 'IASD-' + nativeToken : '';
+    let nativeRequest = 0;
     let projectorWin = null;
+    let projectorReady = false;
+    let pendingProjectorScreen = null;
+    let screenDetails = null;
+    let screenDetailsRequest = null;
+    let warnedAboutFullscreen = false;
 
     function broadcastLiveState() {
       saveLiveState();
@@ -40,34 +48,72 @@
       }
     }
 
-    let cachedExtScreen = null;
-
     let electronProjectorOpen = false;
+
+    function secondaryScreen() {
+      return screenDetails?.screens.find(screen => !screen.isPrimary);
+    }
 
     function updateProjectorConnDot() {
       const connected = electronProjectorOpen || Boolean(projectorWin && !projectorWin.closed);
-      renderProjectorConnection(connected, cachedExtScreen || window.screen.isExtended || window.electronAPI);
+      renderProjectorConnection(connected, secondaryScreen() || window.screen.isExtended || window.electronAPI);
     }
 
-    async function detectAndMoveToSecondaryScreen() {
+    async function loadScreenDetails() {
+      if (screenDetails || !window.getScreenDetails) return;
+      if (!screenDetailsRequest) {
+        screenDetailsRequest = window.getScreenDetails().then(details => {
+          screenDetails = details;
+          details.addEventListener('screenschange', updateProjectorConnDot);
+          updateProjectorConnDot();
+        }, () => {}).finally(() => { screenDetailsRequest = null; });
+      }
+      await screenDetailsRequest;
+    }
+
+    async function preloadScreenDetails() {
       try {
-        if ('getScreenDetails' in window) {
-          const details = await window.getScreenDetails();
-          const ext = details.screens.find(sc => !sc.isPrimary);
-          if (ext) {
-            cachedExtScreen = { left: ext.left, top: ext.top, width: ext.width, height: ext.height };
-            if (projectorWin && !projectorWin.closed) {
-              try {
-                projectorWin.moveTo(ext.left, ext.top);
-                projectorWin.resizeTo(ext.width, ext.height);
-              } catch (e) {}
-            }
+        const permission = await navigator.permissions.query({ name: 'window-management' });
+        if (permission.state === 'granted') await loadScreenDetails();
+        permission.addEventListener('change', () => {
+          if (permission.state === 'granted') loadScreenDetails();
+          else {
+            screenDetails = null;
             updateProjectorConnDot();
-            return true;
           }
-        }
-      } catch (err) {}
-      return false;
+        });
+      } catch {}
+    }
+
+    function sendProjectorFullscreenRequest() {
+      if (!projectorReady || !projectorWin || projectorWin.closed) return;
+      if (nativeMarker) {
+        projectorWin.postMessage({ type: 'PROJECTOR_NATIVE_FULLSCREEN', request: nativeRequest }, '*');
+        return;
+      }
+      if (!pendingProjectorScreen) return;
+      projectorWin.postMessage({ type: 'PROJECTOR_FULLSCREEN', bounds: pendingProjectorScreen }, '*');
+      pendingProjectorScreen = null;
+    }
+
+    async function prepareProjectorWindow(target) {
+      if (nativeMarker) {
+        nativeRequest++;
+        sendProjectorFullscreenRequest();
+        return;
+      }
+      await loadScreenDetails();
+      if (projectorWin !== target || target.closed || state.targetScreen !== 'secondary') return;
+      const screen = secondaryScreen();
+      if (!screen) return;
+      pendingProjectorScreen = { left: screen.left, top: screen.top, width: screen.width, height: screen.height };
+      if (!projectorReady) {
+        try {
+          target.moveTo(screen.left, screen.top);
+          target.resizeTo(screen.width, screen.height);
+        } catch {}
+      }
+      sendProjectorFullscreenRequest();
     }
 
     function enterLocalFullscreen() {
@@ -101,53 +147,32 @@
       if (projectorWin && !projectorWin.closed) {
         broadcastLiveState();
         updateProjectorConnDot();
+        prepareProjectorWindow(projectorWin);
         return true;
       }
-      const url = window.location.href.split('?')[0] + '?projector=1';
-      let left = window.screen.availWidth || 1280;
-      let top = 0;
-      let width = window.screen.width || 1280;
-      let height = window.screen.height || 720;
+      const url = new URL(window.location.href);
+      url.searchParams.set('projector', '1');
+      const screen = secondaryScreen();
+      const left = screen?.left ?? (window.screen.isExtended ? window.screen.availWidth : 80);
+      const top = screen?.top ?? (window.screen.isExtended ? 0 : 80);
+      const width = nativeMarker ? 900 : screen?.width ?? (window.screen.width || 1280);
+      const height = nativeMarker ? 560 : screen?.height ?? (window.screen.height || 720);
+      const features = `popup,left=${left},top=${top},width=${width},height=${height}`;
 
-      if (cachedExtScreen) {
-        left = cachedExtScreen.left;
-        top = cachedExtScreen.top;
-        width = cachedExtScreen.width;
-        height = cachedExtScreen.height;
-      } else if (!window.screen.isExtended) {
-        left = 80;
-        top = 80;
-      }
-
-      const features = `left=${left},top=${top},width=${width},height=${height},menubar=no,toolbar=no,location=no,status=no`;
-      projectorWin = window.open(url, 'IASDProjectorWindow', features);
+      projectorReady = false;
+      pendingProjectorScreen = null;
+      warnedAboutFullscreen = false;
+      if (!nativeMarker) loadScreenDetails();
+      projectorWin = window.open(url.href, 'IASDProjectorWindow', features);
+      updateProjectorConnDot();
       if (!projectorWin) {
-        updateProjectorConnDot();
-        if (!silentIfBlocked) {
-          showToast('Ventana emergente bloqueada en esta vista previa. Descarga el .html para proyectar en Pantalla 2 · Secundaria.', 'error');
+        if (!silentIfBlocked || navigator.userActivation?.hasBeenActive) {
+          showToast('Permite las ventanas emergentes para abrir el proyector.', 'error');
         }
         return false;
       }
 
-      try { window.focus(); } catch (e) {}
-      updateProjectorConnDot();
-      setTimeout(broadcastLiveState, 350);
-
-      if (!window.isSecureContext) {
-        if (!silentIfBlocked) {
-          showToast('Abierto como archivo local (file://): arrastra la ventana una vez a Pantalla 2 y pulsa Pantalla Completa, o usa la App Desktop (Electron).', 'info');
-        }
-        return true;
-      }
-      detectAndMoveToSecondaryScreen().then((foundExt) => {
-        if (!silentIfBlocked) {
-          if (foundExt || window.screen.isExtended) {
-            showToast('Proyectando en Pantalla 2 · Secundaria. Sigue preparando en esta pantalla.', 'success');
-          } else {
-            showToast('Ventana de proyector abierta. Arrástrala a Pantalla 2 · Secundaria si no se movió sola.', 'info');
-          }
-        }
-      });
+      prepareProjectorWindow(projectorWin);
       return true;
     }
 
@@ -157,8 +182,11 @@
       state.live.slides = slides;
       state.live.slideIndex = startIndex;
       broadcastLiveState();
+      const userClick = navigator.userActivation?.isActive;
       if (!projectorWin || projectorWin.closed) {
         openProjectorOnSecondaryScreen(true);
+      } else if (userClick && state.targetScreen === 'secondary') {
+        prepareProjectorWindow(projectorWin);
       }
     }
 
@@ -252,6 +280,8 @@
       screenSel.value = state.targetScreen || 'secondary';
       screenSel.addEventListener('change', (e) => {
         setTargetScreen(e.target.value);
+        pendingProjectorScreen = null;
+        if (state.targetScreen === 'secondary' && !nativeMarker) loadScreenDetails();
         updateProjectorConnDot();
       });
 
@@ -356,27 +386,50 @@
     async function init() {
       const urlParams = new URLSearchParams(window.location.search);
       const isProjectorWindow = urlParams.get('projector') === '1';
+      if (nativeMarker && !isProjectorWindow) document.title += ` [${nativeMarker}-C]`;
 
       if (isProjectorWindow) {
         document.getElementById('operatorApp').classList.add('hidden');
         document.getElementById('projectorScreen').classList.remove('hidden');
         const fsBtn = document.getElementById('projectorWindowFsBtn');
         fsBtn.classList.remove('hidden');
-        let hideTimer = null;
-        function showFsBtnTemporarily() {
-          fsBtn.style.opacity = document.fullscreenElement ? '0' : '1';
-          fsBtn.style.pointerEvents = document.fullscreenElement ? 'none' : 'auto';
-          clearTimeout(hideTimer);
-          hideTimer = setTimeout(() => { fsBtn.style.opacity = '0'; }, 4000);
+        function syncFullscreenButton() {
+          const windowsFullscreen = nativeMarker
+            && Math.abs(window.innerWidth - window.screen.width) <= 2
+            && Math.abs(window.innerHeight - window.screen.height) <= 2;
+          fsBtn.classList.toggle('hidden', Boolean(document.fullscreenElement || windowsFullscreen || window.electronAPI?.onLiveUpdate));
         }
-        window.addEventListener('mousemove', showFsBtnTemporarily);
-        document.addEventListener('fullscreenchange', showFsBtnTemporarily);
-        fsBtn.addEventListener('click', () => {
-          if (document.documentElement.requestFullscreen) {
-            document.documentElement.requestFullscreen().catch(() => {});
+
+        async function enterProjectorFullscreen(bounds) {
+          if (document.fullscreenElement) return true;
+          if (bounds) {
+            try {
+              window.moveTo(bounds.left, bounds.top);
+              window.resizeTo(bounds.width, bounds.height);
+            } catch {}
           }
+          try {
+            await document.documentElement.requestFullscreen();
+            return true;
+          } catch {
+            return false;
+          }
+        }
+
+        document.addEventListener('fullscreenchange', syncFullscreenButton);
+        if (nativeMarker) window.addEventListener('resize', syncFullscreenButton);
+        fsBtn.addEventListener('click', () => enterProjectorFullscreen());
+        syncFullscreenButton();
+        window.addEventListener('message', async event => {
+          if (!window.opener || event.source !== window.opener) return;
+          if (nativeMarker && event.data?.type === 'PROJECTOR_NATIVE_FULLSCREEN' && Number.isInteger(event.data.request)) {
+            document.title = `Proyector HDMI [${nativeMarker}-P-${event.data.request}]`;
+            return;
+          }
+          if (event.data?.type !== 'PROJECTOR_FULLSCREEN') return;
+          const fullscreen = await enterProjectorFullscreen(event.data.bounds);
+          window.opener?.postMessage({ type: 'PROJECTOR_FULLSCREEN_RESULT', fullscreen }, '*');
         });
-        showFsBtnTemporarily();
 
         let incomingVersion = 0;
         function applyIncomingUpdate(data) {
@@ -429,8 +482,14 @@
           if (state.live.bibleReading && [-1, 1].includes(ev.data.direction)) moveProjection(ev.data.direction);
           return;
         }
-        if (ev.data && ev.data.type === 'PROJECTOR_READY' && projectorWin && !projectorWin.closed) {
-          try { projectorWin.postMessage({ type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName }, '*'); } catch (e) {}
+        if (ev.source !== projectorWin || !projectorWin || projectorWin.closed) return;
+        if (ev.data?.type === 'PROJECTOR_READY') {
+          projectorReady = true;
+          projectorWin.postMessage({ type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName }, '*');
+          sendProjectorFullscreenRequest();
+        } else if (ev.data?.type === 'PROJECTOR_FULLSCREEN_RESULT' && !ev.data.fullscreen && !warnedAboutFullscreen) {
+          warnedAboutFullscreen = true;
+          showToast('Chrome pidió un clic en «Pantalla Completa en Proyector».', 'info');
         }
       });
 
@@ -442,6 +501,7 @@
         broadcastLiveState();
       });
       bindProjectionControls();
+      if (!nativeMarker) preloadScreenDetails();
 
       document.getElementById('churchNameLabel').textContent = state.churchName;
       updateBibleDbStatus(state.bibles);
