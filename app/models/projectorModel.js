@@ -293,20 +293,77 @@ const ProjectorModel = (() => {
       return slides;
     }
 
+    const remoteBibleChapters = new Map();
+
     async function fetchBollsChapter(bookId, chapter) {
+      const key = `${bookId}:${chapter}`;
+      if (remoteBibleChapters.has(key)) return remoteBibleChapters.get(key);
       try {
-        const resp = await fetch(`https://bolls.life/get-text/RV1960/${bookId}/${chapter}/`);
+        const resp = await fetch(`https://bolls.life/get-text/RV1960/${bookId}/${chapter}/`, {
+          signal: AbortSignal.timeout(8000)
+        });
         if (!resp.ok) return null;
         const data = await resp.json();
-        return Array.isArray(data) ? data.map(v => ({
+        if (!Array.isArray(data) || !data.length) return null;
+        const verses = data.map(v => ({
           book: bookId,
           chapter,
           verse: v.verse,
           text: v.text.replace(/<[^>]+>/g, '').trim()
-        })) : null;
+        }));
+        remoteBibleChapters.set(key, verses);
+        return verses;
       } catch (e) {
         return null;
       }
+    }
+
+    function makeBibleVerseSlide(verse, version) {
+      const slide = chunkBiblePassages([verse], verse.bookName, verse.chapter, version)[0];
+      return { ...slide, bibleVerse: { book: Number(verse.book), chapter: Number(verse.chapter), verse: Number(verse.verse) } };
+    }
+
+    async function readBibleChapter(book, chapter, version) {
+      const matches = verse => Number(verse.book) === book.id && Number(verse.chapter) === chapter;
+      if (state.bibles[version]) {
+        return { verses: state.bibles[version].filter(matches), complete: true };
+      }
+      if (version === 'RV1960') {
+        const remote = await fetchBollsChapter(book.id, chapter);
+        if (remote?.length) return { verses: remote, complete: true };
+      }
+      const verses = STARTER_VERSES.filter(matches).map(verse => ({
+        ...verse, text: verse[version] || verse.RV1960
+      }));
+      return { verses, complete: false };
+    }
+
+    async function findAdjacentBibleVerse(slide, direction) {
+      const location = slide.bibleVerse;
+      if (!location) return null;
+      const bookIndex = BIBLE_BOOKS.findIndex(book => book.id === location.book);
+      if (bookIndex < 0) return null;
+      let book = BIBLE_BOOKS[bookIndex];
+      let chapter = location.chapter;
+      if (direction > 0 || location.verse > 1) {
+        const { verses, complete } = await readBibleChapter(book, chapter, slide.version);
+        const neighbor = verses.find(verse => Number(verse.verse) === location.verse + direction);
+        if (neighbor) return makeBibleVerseSlide({ ...neighbor, bookName: book.name }, slide.version);
+        const atEnd = complete && verses.some(verse => Number(verse.verse) === location.verse)
+          && !verses.some(verse => Number(verse.verse) > location.verse);
+        if (direction < 0 || !atEnd) return null;
+      }
+
+      chapter += direction;
+      if (chapter < 1 || chapter > book.chapters) {
+        book = BIBLE_BOOKS[bookIndex + direction];
+        if (!book) return null;
+        chapter = direction > 0 ? 1 : book.chapters;
+      }
+      const { verses, complete } = await readBibleChapter(book, chapter, slide.version);
+      const neighbor = direction > 0 ? verses.find(verse => Number(verse.verse) === 1)
+        : complete && verses.reduce((last, verse) => !last || Number(verse.verse) > Number(last.verse) ? verse : last, null);
+      return neighbor ? makeBibleVerseSlide({ ...neighbor, bookName: book.name }, slide.version) : null;
     }
 
     async function findBibleVerses(query, version, onRemoteLookup) {
@@ -525,7 +582,7 @@ const ProjectorModel = (() => {
 
     return {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
-      removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, fetchRV1960,
+      removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
       saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName
     };
 })();

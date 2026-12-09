@@ -84,3 +84,68 @@ body { font-family: 'Inter', system-ui, sans-serif; }
 .schedule-slide-mini .schedule-slide-date { font-size: .57rem; }
 .schedule-slide-mini h2 { font-size: .86rem; }
 .schedule-slide-mini.schedule-slide-dense { --schedule-body: .56rem; }
+
+.projection-landscape {
+  background-color: #121f29;
+  background-image:
+    linear-gradient(100deg, rgb(6 14 24 / 68%), rgb(6 14 24 / 34%) 76%),
+    linear-gradient(222deg, rgb(6 14 24 / 36%), transparent 55%),
+    var(--landscape-photo);
+  background-position: center, center, center var(--landscape-position);
+  background-size: cover;
+}
+.projection-landscape--atitlan {
+  --landscape-photo: url("../assets/fondos/atitlan.jpg");
+  --landscape-position: 53%;
+}
+.projection-landscape--acatenango {
+  --landscape-photo: url("../assets/fondos/acatenango.jpg");
+  --landscape-position: 58%;
+}
+.projection-landscape--semuc-champey {
+  --landscape-photo: url("../assets/fondos/semuc-champey.jpg");
+  --landscape-position: 60%;
+}
+.projection-landscape-logo {
+  display: block;
+  flex: none;
+  width: clamp(6rem, 14vw, 13rem);
+  height: auto;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 65%));
+}
+.projection-landscape-logo--mini { width: clamp(2.9rem, 5vw, 4.8rem); }
+.projection-landscape-logo--corner {
+  position: absolute;
+  right: 4.2%;
+  top: 6%;
+}
+.projection-landscape-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6em;
+}
+.projection-welcome {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 0 6%;
+  color: #edf3fa;
+}
+.projection-welcome h2 {
+  margin: 0;
+  font-size: clamp(2.25rem, 6.7vw, 7.5rem);
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -.045em;
+  text-shadow: 0 2px 20px rgb(8 16 25 / 65%);
+}
+.projection-welcome p {
+  margin: .5em 0 0;
+  font-size: clamp(.9rem, 2vw, 2.1rem);
+}
+.projection-welcome--mini h2 { font-size: clamp(1rem, 2.4vw, 2rem); }
+.projection-welcome--mini p { font-size: .67rem; }

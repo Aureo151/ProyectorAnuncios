@@ -25,6 +25,15 @@ Si el Excel usa solo números de día, incluye una columna **Día**, encabezados
 
 **Editar** permite corregir predicadores y responsables. Los cambios se guardan en el navegador y el Excel original queda intacto. Si esa semana ya está en el programa, la corrección se refleja allí y también en la proyección en curso.
 
+## Fondos de proyección
+
+Usa **Fondo de proyección** en el panel para elegir Clásico, Lago de Atitlán, Amanecer desde el Acatenango o Semuc Champey. La selección se guarda en el navegador. Los paisajes incluyen el logo adventista en blanco y se usan en la bienvenida, los anuncios de texto, la Biblia y el itinerario.
+
+- Lago de Atitlán, The World Factbook, dominio público. [Foto original](https://commons.wikimedia.org/wiki/File:Lake_Atitlan_at_sunrise.jpg)
+- Amanecer desde el Acatenango, Bex Walton, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). La foto se encuadra y oscurece al proyectar. [Foto original](https://commons.wikimedia.org/wiki/File:Sunrise_over_the_clouds_on_Acatenango.jpg)
+- Semuc Champey, Lucía García González, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). [Foto original](https://commons.wikimedia.org/wiki/File:Semuc_Champey_natural_wonder.jpg)
+- Logo en español, [sistema oficial de identidad adventista](https://www.adventist.design/downloads/logo/).
+
 ## Organización del código
 
 El proyecto sigue MVC. Los modelos preparan y guardan datos, las vistas construyen la interfaz y los controladores conectan los botones con los datos y la proyección.

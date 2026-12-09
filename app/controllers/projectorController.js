@@ -3,7 +3,7 @@
 
     const {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
-      removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, fetchRV1960,
+      removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
       saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName
     } = ProjectorModel;
     const { renderLivePreview, renderProjectorStage } = ProjectorProjectionView;
@@ -14,6 +14,7 @@
     } = ProjectorPanelView;
     let carouselTimer = null;
     let bibleSearchId = 0;
+    let loadingBibleSlide = null;
 
     // Canal de sincronización entre Control y Proyector
     let bc = null;
@@ -150,14 +151,40 @@
       return true;
     }
 
-    function projectSlides(slides, startIndex = 0) {
+    function projectSlides(slides, startIndex = 0, { bibleReading = false } = {}) {
       state.live.mode = 'slide';
+      state.live.bibleReading = bibleReading;
       state.live.slides = slides;
       state.live.slideIndex = startIndex;
       broadcastLiveState();
       if (!projectorWin || projectorWin.closed) {
         openProjectorOnSecondaryScreen(true);
       }
+    }
+
+    async function moveProjection(direction) {
+      const live = state.live;
+      if (live.mode !== 'slide') return;
+      const current = live.slides[live.slideIndex];
+      if (live.bibleReading && current?.bibleVerse) {
+        if (loadingBibleSlide === current) return;
+        loadingBibleSlide = current;
+        const neighbor = await findAdjacentBibleVerse(current, direction);
+        if (loadingBibleSlide !== current) return;
+        loadingBibleSlide = null;
+        if (state.live !== live || live.mode !== 'slide' || live.slides[live.slideIndex] !== current) return;
+        if (!neighbor) {
+          showToast('No hay otro versículo disponible en esa dirección para esta versión.', 'info');
+          return;
+        }
+        live.slides = [neighbor];
+        live.slideIndex = 0;
+      } else {
+        const index = live.slideIndex + direction;
+        if (!live.slides[index]) return;
+        live.slideIndex = index;
+      }
+      broadcastLiveState();
     }
 
     function updateProgram() {
@@ -210,6 +237,16 @@
     }
 
     function bindProjectionControls() {
+      const backgroundSelect = document.getElementById('projectionBackgroundSelect');
+      const savedBackground = state.live.background || '';
+      if (Array.from(backgroundSelect.options).some(option => option.value === savedBackground)) {
+        backgroundSelect.value = savedBackground;
+      }
+      backgroundSelect.addEventListener('change', () => {
+        state.live.background = backgroundSelect.value;
+        broadcastLiveState();
+      });
+
       // Selector de Pantalla (Secundaria vs Principal)
       const screenSel = document.getElementById('screenTargetSelect');
       screenSel.value = state.targetScreen || 'secondary';
@@ -375,12 +412,23 @@
         showStoredLive(state.live);
         if (window.opener) {
           try { window.opener.postMessage({ type: 'PROJECTOR_READY' }, '*'); } catch (e) {}
+          window.addEventListener('keydown', event => {
+            if (state.live.mode !== 'slide' || !state.live.bibleReading) return;
+            const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+            if (!direction) return;
+            event.preventDefault();
+            try { window.opener.postMessage({ type: 'BIBLE_ARROW', direction }, '*'); } catch (e) {}
+          });
         }
         lucide.createIcons();
         return;
       }
 
       window.addEventListener('message', (ev) => {
+        if (ev.source === projectorWin && ev.data?.type === 'BIBLE_ARROW') {
+          if (state.live.bibleReading && [-1, 1].includes(ev.data.direction)) moveProjection(ev.data.direction);
+          return;
+        }
         if (ev.data && ev.data.type === 'PROJECTOR_READY' && projectorWin && !projectorWin.closed) {
           try { projectorWin.postMessage({ type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName }, '*'); } catch (e) {}
         }
@@ -605,10 +653,10 @@
         const idx = parseInt(btn.dataset.idx, 10);
         const v = state.currentBibleResults[idx];
         if (!v) return;
-        const slides = chunkBiblePassages([v], v.bookName, v.chapter, state.bibleVersion);
+        const slides = [makeBibleVerseSlide(v, state.bibleVersion)];
         if (btn.dataset.action === 'project-verse') {
           if (carouselTimer) toggleCarousel();
-          projectSlides(slides, 0);
+          projectSlides(slides, 0, { bibleReading: true });
         } else if (btn.dataset.action === 'queue-verse') {
           state.serviceQueue.push({ label: `${v.bookName} ${v.chapter}:${v.verse}`, sublabel: `Biblia ${state.bibleVersion}`, slides });
           updateProgram();
@@ -621,7 +669,11 @@
         if (!chosen.length) return;
         const slides = chunkBiblePassages(chosen, chosen[0].bookName, chosen[0].chapter, state.bibleVersion);
         if (carouselTimer) toggleCarousel();
-        projectSlides(slides, 0);
+        if (chosen.length === 1) {
+          projectSlides([makeBibleVerseSlide(chosen[0], state.bibleVersion)], 0, { bibleReading: true });
+        } else {
+          projectSlides(slides, 0);
+        }
       });
 
       document.getElementById('btnStartProgram').addEventListener('click', () => startProgram());
@@ -661,12 +713,8 @@
       document.getElementById('btnStandby').addEventListener('click', () => { state.live.mode = 'standby'; broadcastLiveState(); });
       document.getElementById('btnClearText').addEventListener('click', () => { state.live.mode = 'clear'; broadcastLiveState(); });
 
-      document.getElementById('btnPrevSlide').addEventListener('click', () => {
-        if (state.live.slideIndex > 0) { state.live.slideIndex--; broadcastLiveState(); }
-      });
-      document.getElementById('btnNextSlide').addEventListener('click', () => {
-        if (state.live.slideIndex < state.live.slides.length - 1) { state.live.slideIndex++; broadcastLiveState(); }
-      });
+      document.getElementById('btnPrevSlide').addEventListener('click', () => moveProjection(-1));
+      document.getElementById('btnNextSlide').addEventListener('click', () => moveProjection(1));
 
       document.querySelectorAll('.font-size-btn').forEach(b => {
         b.addEventListener('click', () => {
@@ -710,8 +758,8 @@
       // Atajos de Teclado
       window.addEventListener('keydown', (e) => {
         if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-        if (e.key === 'ArrowRight') document.getElementById('btnNextSlide').click();
-        else if (e.key === 'ArrowLeft') document.getElementById('btnPrevSlide').click();
+        if (e.key === 'ArrowRight') { e.preventDefault(); document.getElementById('btnNextSlide').click(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); document.getElementById('btnPrevSlide').click(); }
         else if (e.key === 'F9') { e.preventDefault(); document.getElementById('btnBlackout').click(); }
         else if (e.key === 'F10') { e.preventDefault(); document.getElementById('btnStandby').click(); }
         else if (e.key === 'F11') { e.preventDefault(); document.getElementById('btnClearText').click(); }
