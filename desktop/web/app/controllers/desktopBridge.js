@@ -26,6 +26,9 @@
       onVideo: callback => listen('DESKTOP_VIDEO_SELECTED', data => callback(data.video)),
       toggleVideo: () => send('toggle-mp4'),
       onVideoToggle: callback => listen('DESKTOP_TOGGLE_MP4', callback),
+      startBrave: url => send('start-brave', { url }),
+      stopBraveAndProject: payload => send('stop-brave-and-project', { payload }),
+      onBraveChanged: callback => listen('DESKTOP_BRAVE', data => callback(data.active)),
       reportVideoError: () => send('video-error')
     };
 })();

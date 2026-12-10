@@ -18,6 +18,7 @@
 
     const desktop = window.desktopProjection;
     let outputConnected = false;
+    let braveActive = false;
 
     function updateProjectorConnDot() {
       renderProjectorConnection(outputConnected, desktop);
@@ -28,11 +29,20 @@
       saveLiveState();
       desktop.sendLiveUpdate({ type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName });
       renderLivePreview(state.live, state.churchName);
+      if (braveActive) document.getElementById('liveStatusLabel').textContent = 'YouTube en Brave';
       if (!document.getElementById('projectorScreen').classList.contains('hidden')) {
         renderProjectorStage(state.live, state.churchName);
       }
       const isVideo = state.live.mode === 'slide' && state.live.slides[state.live.slideIndex]?.type === 'video';
       document.getElementById('toggleLocalVideo').disabled = !isVideo;
+    }
+
+    function setProjectionMode(mode) {
+      state.live.mode = mode;
+      broadcastLiveState();
+      if (braveActive) {
+        desktop.stopBraveAndProject({ type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName });
+      }
     }
 
     function enterLocalFullscreen() {
@@ -349,6 +359,30 @@
         else desktop.toggleVideo();
       });
 
+      const braveButton = document.getElementById('projectInBrave');
+      const returnButton = document.getElementById('returnFromBrave');
+      document.getElementById('braveVideoForm').addEventListener('submit', event => {
+        event.preventDefault();
+        desktop.startBrave(document.getElementById('braveVideoUrl').value.trim());
+      });
+      desktop.onBraveChanged(active => {
+        braveActive = active;
+        braveButton.disabled = active;
+        returnButton.classList.toggle('hidden', !active);
+        if (!active) {
+          renderLivePreview(state.live, state.churchName);
+          return;
+        }
+        if (carouselTimer) toggleCarousel();
+        if (state.targetScreen === 'primary') exitLocalFullscreen();
+        setTargetScreen('secondary');
+        document.getElementById('screenTargetSelect').value = 'secondary';
+        updateProjectorConnDot();
+        state.live.mode = 'standby';
+        broadcastLiveState();
+      });
+      returnButton.addEventListener('click', () => setProjectionMode('standby'));
+
       // Poblar selector de libros
       const bookSel = document.getElementById('bibleBookSelect');
       renderBibleBooks(BIBLE_BOOKS);
@@ -597,9 +631,9 @@
       });
 
       // Controles en Vivo y Proyector
-      document.getElementById('btnBlackout').addEventListener('click', () => { state.live.mode = 'blackout'; broadcastLiveState(); });
-      document.getElementById('btnStandby').addEventListener('click', () => { state.live.mode = 'standby'; broadcastLiveState(); });
-      document.getElementById('btnClearText').addEventListener('click', () => { state.live.mode = 'clear'; broadcastLiveState(); });
+      document.getElementById('btnBlackout').addEventListener('click', () => setProjectionMode('blackout'));
+      document.getElementById('btnStandby').addEventListener('click', () => setProjectionMode('standby'));
+      document.getElementById('btnClearText').addEventListener('click', () => setProjectionMode('clear'));
 
       document.getElementById('btnPrevSlide').addEventListener('click', () => moveProjection(-1));
       document.getElementById('btnNextSlide').addEventListener('click', () => moveProjection(1));

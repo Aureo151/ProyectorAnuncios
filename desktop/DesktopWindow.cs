@@ -17,10 +17,13 @@ internal sealed class DesktopWindow : Form
     private string? lastUpdate;
     private Rectangle? savedPanelBounds;
     private FormWindowState savedPanelState;
+    private BraveProjection? brave;
+    private readonly System.Windows.Forms.Timer braveMonitor = new() { Interval = 400 };
 
     internal WebView2 Panel => panel;
     internal Form? Output => projector;
     internal WebView2? OutputWebView => projection;
+    internal BraveProjection? BraveOutput => brave;
 
     internal DesktopWindow(string? profile = null)
     {
@@ -50,7 +53,16 @@ internal sealed class DesktopWindow : Form
                 Close();
             }
         };
-        FormClosing += (_, _) => projector?.Close();
+        braveMonitor.Tick += (_, _) =>
+        {
+            if (brave?.HasExited == true) StopBrave();
+        };
+        FormClosing += (_, _) =>
+        {
+            StopBrave(restoreProjector: false);
+            braveMonitor.Dispose();
+            projector?.Close();
+        };
     }
 
     private static WebView2 CreateWebView() => new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
@@ -115,11 +127,25 @@ internal sealed class DesktopWindow : Form
             case "open":
                 if (!message.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return;
                 lastUpdate = payload.GetRawText();
-                if (action.GetString() == "open") await OpenProjectionAsync();
+                if (action.GetString() == "open")
+                {
+                    StopBrave();
+                    await OpenProjectionAsync();
+                }
                 else SendProjectionUpdate();
                 break;
             case "close":
+                StopBrave(restoreProjector: false);
                 projector?.Close();
+                break;
+            case "start-brave" when message.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String:
+                await OpenBraveAsync(url.GetString() ?? "");
+                break;
+            case "stop-brave-and-project":
+                if (message.TryGetProperty("payload", out var replacement) && replacement.ValueKind == JsonValueKind.Object)
+                    lastUpdate = replacement.GetRawText();
+                StopBrave();
+                await OpenProjectionAsync();
                 break;
             case "pick-mp4":
                 using (var dialog = new OpenFileDialog
@@ -137,6 +163,41 @@ internal sealed class DesktopWindow : Form
                 if (projectionReady) Send(projection, new { type = "DESKTOP_TOGGLE_MP4" });
                 break;
         }
+    }
+
+    private async Task OpenBraveAsync(string input)
+    {
+        if (brave is not null) return;
+        var video = BraveProjection.YouTubeUrl(input);
+        Screen target = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary)
+            ?? throw new InvalidOperationException("Windows no detecta Pantalla 2. Conéctala y usa el modo Extender.");
+        var session = BraveProjection.Start(video, Path.Combine(dataFolder, "BraveYouTube"), target.Bounds);
+        brave = session;
+        projector?.Hide();
+        Send(panel, new { type = "DESKTOP_BRAVE", active = true });
+        braveMonitor.Start();
+        try
+        {
+            if (!await session.PresentAsync(target.Bounds) && brave == session)
+                SendNotice("Brave está en Pantalla 2. Si YouTube muestra un aviso, ciérralo y usa el botón de pantalla completa del video.");
+        }
+        catch (OperationCanceledException) { }
+        catch
+        {
+            if (brave != session) return;
+            StopBrave();
+            throw;
+        }
+    }
+
+    private void StopBrave(bool restoreProjector = true)
+    {
+        if (brave is not { } session) return;
+        brave = null;
+        braveMonitor.Stop();
+        session.Dispose();
+        if (restoreProjector) projector?.Show();
+        Send(panel, new { type = "DESKTOP_BRAVE", active = false });
     }
 
     internal static object VideoSelection(string path)
@@ -189,6 +250,7 @@ internal sealed class DesktopWindow : Form
         {
             window.Show(this);
             await ConfigureAsync(view, new UriBuilder(entry) { Query = "projector=1" }.Uri);
+            if (brave is not null && !window.IsDisposed) window.Hide();
             if (!window.IsDisposed) Send(panel, new { type = "DESKTOP_PROJECTOR", connected = true });
         }
         catch
