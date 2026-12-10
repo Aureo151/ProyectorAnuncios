@@ -1,0 +1,31 @@
+(() => {
+    'use strict';
+
+    const transport = window.chrome?.webview;
+    if (!transport) return;
+    const send = (action, data = {}) => transport.postMessage({ action, ...data });
+    const listen = (type, callback) => {
+      transport.addEventListener('message', event => {
+        if (event.data?.type === type) callback(event.data);
+      });
+    };
+
+    window.desktopProjection = {
+      openProjector: payload => send('open', { payload }),
+      closeProjector: () => send('close'),
+      sendLiveUpdate: payload => send('live', { payload }),
+      onLiveUpdate(callback) {
+        listen('LIVE_UPDATE', callback);
+        send('ready');
+      },
+      moveSlide: direction => send('arrow', { direction }),
+      onArrow: callback => listen('DESKTOP_ARROW', data => callback(data.direction)),
+      onProjectorChanged: callback => listen('DESKTOP_PROJECTOR', data => callback(data.connected)),
+      onNotice: callback => listen('DESKTOP_NOTICE', data => callback(data.text)),
+      pickVideo: () => send('pick-mp4'),
+      onVideo: callback => listen('DESKTOP_VIDEO_SELECTED', data => callback(data.video)),
+      toggleVideo: () => send('toggle-mp4'),
+      onVideoToggle: callback => listen('DESKTOP_TOGGLE_MP4', callback),
+      reportVideoError: () => send('video-error')
+    };
+})();

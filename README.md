@@ -1,5 +1,8 @@
 # ProyectorAnuncios
 
+
+La app de Windows se desarrolla en la rama **desktop**. Consulta la [guía de compilación y colaboración](desktop/README.md).
+
 Panel para preparar y proyectar los anuncios, las fotos, el itinerario semanal y los versículos de la iglesia. **Programa del sábado** reúne ese contenido en el orden en que se quiere mostrar.
 
 ## Cómo abrirlo
