@@ -15,14 +15,19 @@ const ProjectorProjectionView = (() => {
     };
 
     const landscapeIds = new Set(['atitlan', 'acatenango', 'semuc-champey']);
+    const welcomeLogo = 'assets/pantalla-inicial.jpg';
 
     function landscapeClass(live) {
       return landscapeIds.has(live.background) ? `projection-landscape projection-landscape--${live.background}` : '';
     }
 
+    function churchLogo(image, classes) {
+      const crop = image === welcomeLogo ? ' style="clip-path: circle(44%)"' : '';
+      return `<img src="${image}" alt="Iglesia Adventista del Séptimo Día" class="${classes}"${crop}>`;
+    }
+
     function landscapeLogo(isMini, inCorner = false, image = 'assets/fondos/logo-adventista-blanco.svg') {
-      return `<img src="${image}" alt="Iglesia Adventista del Séptimo Día"
-                   class="projection-landscape-logo ${isMini ? 'projection-landscape-logo--mini' : ''} ${inCorner ? 'projection-landscape-logo--corner' : ''}">`;
+      return churchLogo(image, `projection-landscape-logo ${isMini ? 'projection-landscape-logo--mini' : ''} ${inCorner ? 'projection-landscape-logo--corner' : ''}`);
     }
 
     function buildTickerHTML(liveObj, isMini = false) {
@@ -78,7 +83,7 @@ const ProjectorProjectionView = (() => {
       if (standby && landscape) {
         return `
           <div class="projection-welcome ${landscape} ${isMini ? 'projection-welcome--mini' : ''}">
-            ${landscapeLogo(isMini, true, 'assets/pantalla-inicial.jpg')}
+            ${landscapeLogo(isMini, true, welcomeLogo)}
             <div>
               <h2>Bienvenidos</h2>
               <p>${escapeHtml(churchName)}</p>
@@ -90,8 +95,8 @@ const ProjectorProjectionView = (() => {
         return `
           <div class="w-full h-full ${THEMES.navy} flex flex-col items-center justify-center text-center p-6 relative overflow-hidden">
             <div class="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,_#F59E0B_0%,_transparent_65%)]"></div>
-            <div class="${isMini ? 'w-10 h-10 mb-2' : 'w-24 h-24 mb-6'} rounded-2xl bg-white/10 border border-amber-400/40 flex items-center justify-center shadow-2xl">
-              <img src="assets/pantalla-inicial.jpg" alt="Iglesia Adventista del Séptimo Día" class="${isMini ? 'w-6 h-6' : 'w-14 h-14'} object-contain rounded-md">
+            <div class="${isMini ? 'w-10 h-10 mb-2' : 'w-24 h-24 mb-6'} rounded-full bg-white/10 border border-amber-400/40 flex items-center justify-center shadow-2xl">
+              ${churchLogo(welcomeLogo, isMini ? 'w-6 h-6' : 'w-14 h-14')}
             </div>
             <h2 class="${isMini ? 'text-xs' : 'text-5xl md:text-7xl'} font-extrabold text-white tracking-tight max-w-6xl leading-tight">${escapeHtml(churchName)}</h2>
             <p class="${isMini ? 'text-[9px] mt-1' : 'text-2xl md:text-4xl mt-4'} text-amber-300/95 font-bold tracking-widest uppercase">Bienvenidos</p>
