@@ -1,0 +1,44 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Proyector de Anuncios para Windows"
+           Manufacturer="ProyectorAnuncios" Language="3082" Version="$(var.Version)"
+           UpgradeCode="19A99B84-8449-477F-9845-966AC891271F" Scope="perUserOrMachine">
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <MajorUpgrade DowngradeErrorMessage="Ya está instalada una versión más reciente del Proyector de Anuncios." />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="WEBVIEW2_MACHINE">
+      <RegistrySearch Id="FindMachineWebView2" Root="HKLM" Bitness="always32" Type="raw" Name="pv"
+                      Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" />
+    </Property>
+    <Property Id="WEBVIEW2_USER">
+      <RegistrySearch Id="FindUserWebView2" Root="HKCU" Bitness="always32" Type="raw" Name="pv"
+                      Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" />
+    </Property>
+    <Launch Condition="Installed OR ((WEBVIEW2_MACHINE AND WEBVIEW2_MACHINE &lt;&gt; &quot;0.0.0.0&quot;) OR (WEBVIEW2_USER AND WEBVIEW2_USER &lt;&gt; &quot;0.0.0.0&quot;))"
+            Message="Instala Microsoft Edge WebView2 Runtime desde https://developer.microsoft.com/microsoft-edge/webview2/ y vuelve a abrir este instalador." />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Proyector de Anuncios para Windows" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder" />
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="DesktopApp" Title="Proyector de Anuncios" Level="1">
+      <Files Directory="INSTALLFOLDER" Include="!(bindpath.Publish)\**">
+        <Exclude Files="!(bindpath.Publish)\ProyectorEscritorio.exe" />
+      </Files>
+      <Component Directory="INSTALLFOLDER" Id="DesktopExecutable">
+        <File Id="ProyectorExe" Source="!(bindpath.Publish)\ProyectorEscritorio.exe" />
+      </Component>
+      <Component Directory="INSTALLFOLDER" Id="DesktopShortcuts">
+        <Shortcut Id="DesktopLink" Directory="DesktopFolder" Name="Proyector de Anuncios para Windows"
+                  Target="[#ProyectorExe]" WorkingDirectory="INSTALLFOLDER" />
+        <Shortcut Id="StartLink" Directory="ProgramMenuFolder" Name="Proyector de Anuncios para Windows"
+                  Target="[#ProyectorExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\ProyectorAnuncios\Instalador" Name="Installed"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>
