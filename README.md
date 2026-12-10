@@ -1,11 +1,14 @@
 # ProyectorAnuncios
 
+## Instalar la app de Windows
 
-La app de Windows se desarrolla en la rama **desktop**. Consulta la [guía de compilación y colaboración](desktop/README.md).
+[Descargar el instalador para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.0.0/Proyector-Anuncios-Windows-x64-1.0.0.msi). Abre el archivo descargado para instalar la app y crear los accesos directos.
 
-Panel para preparar y proyectar los anuncios, las fotos, el itinerario semanal y los versículos de la iglesia. **Programa del sábado** reúne ese contenido en el orden en que se quiere mostrar.
+El código de la app de Windows está en la rama **desktop**. Consulta la [guía de compilación y colaboración](desktop/README.md).
 
-## Cómo abrirlo
+## Cómo abrir la versión web
+
+El panel permite preparar y proyectar los anuncios, las fotos, el itinerario semanal y los versículos de la iglesia. **Programa del sábado** reúne ese contenido en el orden en que se quiere mostrar.
 
 Descarga o clona el repositorio y abre [`index.html`](index.html) en Brave o Chrome. Conserva las carpetas `app` y `css` junto al HTML. La aplicación se ejecuta en el navegador, sin instalar XAMPP, un servidor ni una base de datos aparte.
 
