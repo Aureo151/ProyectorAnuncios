@@ -51,25 +51,19 @@
     <!-- Barra Superior -->
     <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-3 sm:px-5 py-2.5">
       <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2.5">
-        <!-- Logo y Nombre -->
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-adventist-blue to-adventist-navy border border-amber-500/40 flex items-center justify-center shadow-lg shadow-blue-950/50 shrink-0">
-            <svg viewBox="0 0 24 24" class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2v20M5 9h14" />
-              <path d="M5 19c2.5-2 4.5-2 7 0 2.5-2 4.5-2 7 0" />
-            </svg>
+        <!-- Identidad de la iglesia -->
+        <div>
+          <div class="flex items-center gap-3">
+            <h1 class="leading-none">
+              <img src="assets/fondos/logo-adventista-blanco.svg" alt="Iglesia Adventista del Séptimo Día" class="block h-auto w-36 sm:w-44" />
+            </h1>
+            <span id="offlineBadge" class="hidden sm:inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Local Listo
+            </span>
           </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-none">IASD Proyección</h1>
-              <span id="offlineBadge" class="hidden sm:inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Local Listo
-              </span>
-            </div>
-            <button id="editChurchNameBtn" type="button" class="text-[11px] text-slate-400 hover:text-amber-300 transition text-left truncate max-w-[180px] sm:max-w-[260px]" title="Clic para cambiar nombre de tu iglesia">
-              <span id="churchNameLabel">Iglesia Adventista del Séptimo Día</span> ✎
-            </button>
-          </div>
+          <button id="editChurchNameBtn" type="button" class="text-[11px] text-slate-400 hover:text-amber-300 transition text-left truncate max-w-[180px] sm:max-w-[260px]" title="Clic para cambiar nombre de tu iglesia">
+            <span id="churchNameLabel">Iglesia Adventista del Séptimo Día</span> ✎
+          </button>
         </div>
 
         <!-- Pestañas Principales -->
