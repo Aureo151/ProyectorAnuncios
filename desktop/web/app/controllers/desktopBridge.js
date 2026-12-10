@@ -26,9 +26,11 @@
       onVideo: callback => listen('DESKTOP_VIDEO_SELECTED', data => callback(data.video)),
       toggleVideo: () => send('toggle-mp4'),
       onVideoToggle: callback => listen('DESKTOP_TOGGLE_MP4', callback),
-      startBrave: url => send('start-brave', { url }),
+      startBrave: (url, inProgram = false) => send('start-brave', { url, inProgram }),
+      queueYouTube: url => send('queue-youtube', { url }),
+      onYouTubeQueued: callback => listen('DESKTOP_YOUTUBE_QUEUED', data => callback(data.slide)),
       stopBraveAndProject: payload => send('stop-brave-and-project', { payload }),
-      onBraveChanged: callback => listen('DESKTOP_BRAVE', data => callback(data.active)),
+      onBraveChanged: callback => listen('DESKTOP_BRAVE', data => callback(data.active, data.inProgram)),
       reportVideoError: () => send('video-error')
     };
 })();

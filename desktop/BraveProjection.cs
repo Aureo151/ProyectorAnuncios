@@ -120,8 +120,12 @@ internal sealed class BraveProjection : IDisposable
                 {
                     token.ThrowIfCancellationRequested();
                     nextAction = DateTime.UtcNow.AddMilliseconds(1500);
+                    if (GetForegroundWindow() != window) SetForegroundWindow(window);
                     control.SetFocus();
-                    ((InvokePattern)pattern).Invoke();
+                    // Use the focused browser control for actions that need a user gesture.
+                    token.ThrowIfCancellationRequested();
+                    if (!control.Current.HasKeyboardFocus || GetForegroundWindow() != window || !PressEnter())
+                        ((InvokePattern)pattern).Invoke();
                 }
             }
             catch (ElementNotAvailableException) { }
@@ -138,7 +142,10 @@ internal sealed class BraveProjection : IDisposable
         try
         {
             if (!browser.HasExited && (!browser.CloseMainWindow() || !browser.WaitForExit(700)))
+            {
                 browser.Kill(entireProcessTree: true);
+                browser.WaitForExit(700);
+            }
         }
         catch (InvalidOperationException) { }
         finally
@@ -151,4 +158,38 @@ internal sealed class BraveProjection : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    private static bool PressEnter()
+    {
+        const ushort enter = 0x0D;
+        Input[] input =
+        [
+            new() { Type = 1, Data = new() { Key = new() { VirtualKey = enter } } },
+            new() { Type = 1, Data = new() { Key = new() { VirtualKey = enter, Flags = 2 } } }
+        ];
+        return SendInput((uint)input.Length, input, Marshal.SizeOf<Input>()) == input.Length;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input { public uint Type; public InputData Data; }
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputData
+    {
+        [FieldOffset(0)] public KeyInput Key;
+        [FieldOffset(0)] public MouseInput Mouse;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyInput { public ushort VirtualKey, Scan; public uint Flags, Time; public IntPtr Extra; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr window);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, Input[] input, int size);
 }

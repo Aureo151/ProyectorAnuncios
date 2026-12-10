@@ -72,7 +72,10 @@ const ProjectorProjectionView = (() => {
       }
       const tickerHTML = buildTickerHTML(liveObj, isMini);
       const landscape = landscapeClass(liveObj);
-      if (liveObj.mode === 'standby' && landscape) {
+      const current = liveObj.slides[liveObj.slideIndex];
+      const standby = liveObj.mode === 'standby' ||
+        (!isMini && liveObj.mode === 'slide' && current?.type === 'youtube');
+      if (standby && landscape) {
         return `
           <div class="projection-welcome ${landscape} ${isMini ? 'projection-welcome--mini' : ''}">
             ${landscapeLogo(isMini, true, 'assets/pantalla-inicial.jpg')}
@@ -83,7 +86,7 @@ const ProjectorProjectionView = (() => {
             ${tickerHTML}
           </div>`;
       }
-      if (liveObj.mode === 'standby') {
+      if (standby) {
         return `
           <div class="w-full h-full ${THEMES.navy} flex flex-col items-center justify-center text-center p-6 relative overflow-hidden">
             <div class="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,_#F59E0B_0%,_transparent_65%)]"></div>
@@ -96,7 +99,6 @@ const ProjectorProjectionView = (() => {
           </div>`;
       }
 
-      const current = liveObj.slides[liveObj.slideIndex];
       if (liveObj.mode === 'clear') {
         if (landscape) {
           return `<div class="w-full h-full ${landscape} relative overflow-hidden">${landscapeLogo(isMini, true)}${tickerHTML}</div>`;
@@ -108,7 +110,7 @@ const ProjectorProjectionView = (() => {
 
       if (current.type === 'schedule') return buildScheduleHTML(current, liveObj, isMini, tickerHTML);
 
-      if (current.type === 'video') {
+      if (current.type === 'video' || current.type === 'youtube') {
         return `<div class="w-full h-full flex items-center justify-center bg-black p-4 text-center font-semibold text-white">
           ${escapeHtml(current.title || 'Video MP4')}
         </div>`;

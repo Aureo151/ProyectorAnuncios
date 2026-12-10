@@ -469,7 +469,8 @@ const ProjectorModel = (() => {
     }
 
     function keepAvailableSlide(slide) {
-      return slide.type === 'youtube' ? null : slide;
+      return slide.type === 'youtube' && !/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(slide.url)
+        ? null : slide;
     }
 
     function reviseScheduleInLive(live) {

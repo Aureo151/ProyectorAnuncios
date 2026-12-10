@@ -139,7 +139,16 @@ internal sealed class DesktopWindow : Form
                 projector?.Close();
                 break;
             case "start-brave" when message.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String:
-                await OpenBraveAsync(url.GetString() ?? "");
+                await OpenBraveAsync(url.GetString() ?? "",
+                    message.TryGetProperty("inProgram", out var inProgram) && inProgram.ValueKind == JsonValueKind.True);
+                break;
+            case "queue-youtube" when message.TryGetProperty("url", out var queuedUrl) && queuedUrl.ValueKind == JsonValueKind.String:
+                var video = BraveProjection.YouTubeUrl(queuedUrl.GetString() ?? "");
+                Send(panel, new
+                {
+                    type = "DESKTOP_YOUTUBE_QUEUED",
+                    slide = new { type = "youtube", title = "YouTube · " + video.Query[3..], url = video.AbsoluteUri }
+                });
                 break;
             case "stop-brave-and-project":
                 if (message.TryGetProperty("payload", out var replacement) && replacement.ValueKind == JsonValueKind.Object)
@@ -165,16 +174,25 @@ internal sealed class DesktopWindow : Form
         }
     }
 
-    private async Task OpenBraveAsync(string input)
+    private async Task OpenBraveAsync(string input, bool inProgram)
     {
-        if (brave is not null) return;
         var video = BraveProjection.YouTubeUrl(input);
         Screen target = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary)
             ?? throw new InvalidOperationException("Windows no detecta Pantalla 2. Conéctala y usa el modo Extender.");
-        var session = BraveProjection.Start(video, Path.Combine(dataFolder, "BraveYouTube"), target.Bounds);
+        StopBrave(restoreProjector: false);
+        BraveProjection session;
+        try
+        {
+            session = BraveProjection.Start(video, Path.Combine(dataFolder, "BraveYouTube"), target.Bounds);
+        }
+        catch
+        {
+            projector?.Show();
+            throw;
+        }
         brave = session;
         projector?.Hide();
-        Send(panel, new { type = "DESKTOP_BRAVE", active = true });
+        Send(panel, new { type = "DESKTOP_BRAVE", active = true, inProgram });
         braveMonitor.Start();
         try
         {
@@ -215,6 +233,7 @@ internal sealed class DesktopWindow : Form
     {
         if (projector is { IsDisposed: false } || opening)
         {
+            if (projectionReady) Send(panel, new { type = "DESKTOP_PROJECTOR", connected = true });
             SendProjectionUpdate();
             return;
         }

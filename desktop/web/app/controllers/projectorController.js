@@ -21,13 +21,24 @@
     let braveActive = false;
 
     function updateProjectorConnDot() {
-      renderProjectorConnection(outputConnected, desktop);
-      document.getElementById('btnCloseDesktopProjector').disabled = !outputConnected;
+      const connected = outputConnected || braveActive;
+      renderProjectorConnection(connected, desktop);
+      document.getElementById('btnCloseDesktopProjector').disabled = !connected;
+    }
+
+    function livePayload() {
+      return { type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName };
+    }
+
+    function currentYouTube() {
+      const { mode, slides, slideIndex } = state.live;
+      const slide = slides[slideIndex];
+      return mode === 'slide' && slide?.type === 'youtube' ? slide : null;
     }
 
     function broadcastLiveState() {
       saveLiveState();
-      desktop.sendLiveUpdate({ type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName });
+      desktop.sendLiveUpdate(livePayload());
       renderLivePreview(state.live, state.churchName);
       if (braveActive) document.getElementById('liveStatusLabel').textContent = 'YouTube en Brave';
       if (!document.getElementById('projectorScreen').classList.contains('hidden')) {
@@ -38,11 +49,10 @@
     }
 
     function setProjectionMode(mode) {
+      const leaveYouTube = braveActive || currentYouTube();
       state.live.mode = mode;
       broadcastLiveState();
-      if (braveActive) {
-        desktop.stopBraveAndProject({ type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName });
-      }
+      if (leaveYouTube) desktop.stopBraveAndProject(livePayload());
     }
 
     function enterLocalFullscreen() {
@@ -66,19 +76,36 @@
         enterLocalFullscreen();
         return;
       }
-      desktop.openProjector({ type: 'LIVE_UPDATE', live: state.live, churchName: state.churchName });
+      desktop.openProjector(livePayload());
+    }
+
+    function presentCurrentSlide({ open = false, leavingYouTube = false } = {}) {
+      broadcastLiveState();
+      const video = currentYouTube();
+      if (video) {
+        desktop.startBrave(video.url, true);
+        return;
+      }
+      if (braveActive || leavingYouTube) {
+        if (state.targetScreen === 'primary') {
+          desktop.closeProjector();
+          enterLocalFullscreen();
+        } else {
+          desktop.stopBraveAndProject(livePayload());
+        }
+      } else if (open && (state.targetScreen === 'secondary' || document.getElementById('projectorScreen').classList.contains('hidden'))) {
+        openProjectorOnSecondaryScreen();
+      }
     }
 
     function projectSlides(slides, startIndex = 0, { bibleReading = false } = {}) {
+      const leavingYouTube = Boolean(currentYouTube());
       state.live.mode = 'slide';
       state.live.bibleReading = bibleReading;
       state.live.slides = slides;
       state.live.slideIndex = startIndex;
       state.live.playbackRun = (state.live.playbackRun || 0) + 1;
-      broadcastLiveState();
-      if (state.targetScreen === 'secondary' || document.getElementById('projectorScreen').classList.contains('hidden')) {
-        openProjectorOnSecondaryScreen();
-      }
+      presentCurrentSlide({ open: true, leavingYouTube });
     }
 
     async function moveProjection(direction) {
@@ -103,7 +130,7 @@
         if (!live.slides[index]) return;
         live.slideIndex = index;
       }
-      broadcastLiveState();
+      presentCurrentSlide({ leavingYouTube: current?.type === 'youtube' });
     }
 
     function updateProgram() {
@@ -309,6 +336,7 @@
       document.getElementById('btnCloseDesktopProjector').addEventListener('click', desktop.closeProjector);
 
       await loadLibrary();
+      if (currentYouTube()) state.live.mode = 'standby';
       window.addEventListener('pagehide', () => {
         if (!endPhotoSession()) return;
         renderAnnouncements(getAllMediaItems());
@@ -361,15 +389,26 @@
 
       const braveButton = document.getElementById('projectInBrave');
       const returnButton = document.getElementById('returnFromBrave');
-      document.getElementById('braveVideoForm').addEventListener('submit', event => {
+      const braveForm = document.getElementById('braveVideoForm');
+      const braveUrl = document.getElementById('braveVideoUrl');
+      braveForm.addEventListener('submit', event => {
         event.preventDefault();
-        desktop.startBrave(document.getElementById('braveVideoUrl').value.trim());
+        desktop.startBrave(braveUrl.value.trim());
       });
-      desktop.onBraveChanged(active => {
+      document.getElementById('queueYouTube').addEventListener('click', () => {
+        if (braveForm.reportValidity()) desktop.queueYouTube(braveUrl.value.trim());
+      });
+      desktop.onYouTubeQueued(slide => {
+        state.serviceQueue.push({ label: slide.title, sublabel: 'Video de YouTube', slides: [slide] });
+        updateProgram();
+        showToast('Video de YouTube añadido a Programa del sábado.', 'success');
+      });
+      desktop.onBraveChanged((active, inProgram) => {
         braveActive = active;
         braveButton.disabled = active;
         returnButton.classList.toggle('hidden', !active);
         if (!active) {
+          updateProjectorConnDot();
           renderLivePreview(state.live, state.churchName);
           return;
         }
@@ -378,7 +417,7 @@
         setTargetScreen('secondary');
         document.getElementById('screenTargetSelect').value = 'secondary';
         updateProjectorConnDot();
-        state.live.mode = 'standby';
+        if (!inProgram) state.live.mode = 'standby';
         broadcastLiveState();
       });
       returnButton.addEventListener('click', () => setProjectionMode('standby'));
@@ -652,7 +691,7 @@
       });
 
       document.getElementById('btnOpenProjectorWindow').addEventListener('click', () => {
-        openProjectorOnSecondaryScreen();
+        if (!braveActive) presentCurrentSlide({ open: true });
       });
       setInterval(updateProjectorConnDot, 2000);
 
