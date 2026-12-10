@@ -7,12 +7,15 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $BrowserPath) {
     $BrowserPath = @(
+        "$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe"
+        "${env:ProgramFiles(x86)}\BraveSoftware\Brave-Browser\Application\brave.exe"
+        "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe"
         "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
         "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe"
         "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
     ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 }
-if (-not $BrowserPath) { throw 'No se encontro Google Chrome.' }
+if (-not $BrowserPath) { throw 'No se encontro Brave ni Google Chrome.' }
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -TypeDefinition @'
@@ -22,7 +25,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-public static class ChromeProjectionWindow
+public static class ChromiumProjectionWindow
 {
     private delegate bool EnumWindow(IntPtr window, IntPtr data);
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
@@ -49,6 +52,7 @@ public static class ChromeProjectionWindow
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr window);
     [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint source, uint target, bool attach);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr processId);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
@@ -88,15 +92,16 @@ public static class ChromeProjectionWindow
         if (CoversDisplay(window, x, y, width, height)) return true;
         IntPtr previous = GetForegroundWindow();
         if (IsZoomed(window) || IsIconic(window)) ShowWindow(window, 9);
-        // Leave an inset until Chrome enters its own F11 fullscreen.
+        // Leave an inset until the browser enters F11 fullscreen.
         SetWindowPos(window, IntPtr.Zero, x + 16, y + 16, width - 32, height - 64, 0x0014);
-        if (!Activate(window)) return false;
+        for (int attempt = 0; attempt < 8 && !Activate(window); attempt++) Thread.Sleep(60);
+        if (GetForegroundWindow() != window) return false;
         Input[] key = {
             new Input { Type = 1, Data = new InputData { Key = new KeyInput { VirtualKey = 0x7A } } },
             new Input { Type = 1, Data = new InputData { Key = new KeyInput { VirtualKey = 0x7A, Flags = 2 } } }
         };
         if (GetForegroundWindow() != window) return false;
-        SendInput((uint)key.Length, key, Marshal.SizeOf(typeof(Input)));
+        if (SendInput((uint)key.Length, key, Marshal.SizeOf(typeof(Input))) != key.Length) return false;
         for (int attempt = 0; attempt < 20; attempt++)
         {
             Thread.Sleep(35);
@@ -113,15 +118,22 @@ public static class ChromeProjectionWindow
         if (GetForegroundWindow() == window || (SetForegroundWindow(window) && GetForegroundWindow() == window)) return true;
         uint foreground = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
         uint current = GetCurrentThreadId();
-        bool attached = foreground != 0 && current != foreground && AttachThreadInput(current, foreground, true);
-        try { SetForegroundWindow(window); }
-        finally { if (attached) AttachThreadInput(current, foreground, false); }
+        uint target = GetWindowThreadProcessId(window, IntPtr.Zero);
+        bool attachedForeground = foreground != 0 && current != foreground && AttachThreadInput(current, foreground, true);
+        bool attachedTarget = target != 0 && target != foreground && current != target && AttachThreadInput(current, target, true);
+        try {
+            BringWindowToTop(window);
+            SetForegroundWindow(window);
+        } finally {
+            if (attachedTarget) AttachThreadInput(current, target, false);
+            if (attachedForeground) AttachThreadInput(current, foreground, false);
+        }
         return GetForegroundWindow() == window;
     }
 }
 '@
 
-[ChromeProjectionWindow]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
+[ChromiumProjectionWindow]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $token = [Guid]::NewGuid().ToString('N')
 $uri = [Uri]::new((Join-Path $root 'index.html')).AbsoluteUri + '?windowsProjection=' + $token
@@ -136,7 +148,7 @@ $handled = @{}
 $lastSeen = [DateTime]::UtcNow
 $started = $false
 do {
-    $windows = [ChromeProjectionWindow]::Find($marker)
+    $windows = [ChromiumProjectionWindow]::Find($marker)
     if ($windows.Count) {
         $started = $true
         $lastSeen = [DateTime]::UtcNow
@@ -150,9 +162,9 @@ do {
             if ($handled[$window.Key] -eq $request) { continue }
             # A new request is tried once, so pressing Escape keeps manual control.
             $handled[$window.Key] = $request
-            Write-Verbose "Request $request. Screen $bounds. Before $([ChromeProjectionWindow]::Bounds($window.Key))."
-            $fullscreen = [ChromeProjectionWindow]::Present($window.Key, $bounds.X, $bounds.Y, $bounds.Width, $bounds.Height)
-            Write-Verbose "Fullscreen $fullscreen. After $([ChromeProjectionWindow]::Bounds($window.Key))."
+            Write-Verbose "Request $request. Screen $bounds. Before $([ChromiumProjectionWindow]::Bounds($window.Key))."
+            $fullscreen = [ChromiumProjectionWindow]::Present($window.Key, $bounds.X, $bounds.Y, $bounds.Width, $bounds.Height)
+            Write-Verbose "Fullscreen $fullscreen. After $([ChromiumProjectionWindow]::Bounds($window.Key))."
         }
     }
     foreach ($handle in @($handled.Keys)) {

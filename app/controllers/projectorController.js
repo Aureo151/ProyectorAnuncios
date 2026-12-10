@@ -98,6 +98,7 @@
 
     async function prepareProjectorWindow(target) {
       if (nativeMarker) {
+        if (!projectorReady) { try { target.focus(); } catch {} }
         nativeRequest++;
         sendProjectorFullscreenRequest();
         return;
@@ -489,7 +490,7 @@
           sendProjectorFullscreenRequest();
         } else if (ev.data?.type === 'PROJECTOR_FULLSCREEN_RESULT' && !ev.data.fullscreen && !warnedAboutFullscreen) {
           warnedAboutFullscreen = true;
-          showToast('Chrome pidió un clic en «Pantalla Completa en Proyector».', 'info');
+          showToast('El navegador pidió un clic en «Pantalla Completa en Proyector».', 'info');
         }
       });
 

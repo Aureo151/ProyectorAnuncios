@@ -4,7 +4,7 @@ Panel para preparar y proyectar los anuncios, las fotos, el itinerario semanal y
 
 ## Cómo abrirlo
 
-Descarga o clona el repositorio y abre [`index.html`](index.html) en Chrome. Conserva las carpetas `app` y `css` junto al HTML. La aplicación se ejecuta en el navegador, sin instalar XAMPP, un servidor ni una base de datos aparte.
+Descarga o clona el repositorio y abre [`index.html`](index.html) en Brave o Chrome. Conserva las carpetas `app` y `css` junto al HTML. La aplicación se ejecuta en el navegador, sin instalar XAMPP, un servidor ni una base de datos aparte.
 
 1. Desde **Programa del sábado**, abre **Anuncios y Fotos**, **Itinerario** o **Biblia** para preparar el contenido.
 2. Usa **Añadir al programa** y regresa a **Programa del sábado**. Puedes reordenar los elementos con **Subir** y **Bajar**.
@@ -14,7 +14,7 @@ En el panel, `F9` pone la proyección en negro, `F10` vuelve a la pantalla de es
 
 ### Segunda pantalla en Windows
 
-Configura las pantallas de Windows en modo **Extender**. Para que **Proyectar** envíe el contenido a **Pantalla 2** en pantalla completa, abre el panel en Chrome con un acceso directo a [`launch-projector.ps1`](app/windows/launch-projector.ps1). El panel queda disponible en el monitor principal.
+Configura las pantallas de Windows en modo **Extender**. Para que **Proyectar** envíe el contenido a **Pantalla 2** en pantalla completa, abre el panel con un acceso directo a [`launch-projector.ps1`](app/windows/launch-projector.ps1). El panel queda disponible en el monitor principal. El acceso directo usa Brave si está instalado y Chrome como alternativa.
 
 1. En el escritorio, haz clic derecho y elige **Nuevo → Acceso directo**.
 2. Pega el siguiente comando y sustituye `C:\ruta\ProyectorAnuncios` por la ubicación de tu carpeta.
@@ -25,7 +25,7 @@ Configura las pantallas de Windows en modo **Extender**. Para que **Proyectar** 
 
 3. Ponle **Proyector de Anuncios** de nombre. Abre ese acceso, elige **Pantalla 2** y pulsa **Proyectar**.
 
-Si abres el HTML directamente, Chrome controla la ubicación y la pantalla completa según sus permisos. Puedes usar **Pantalla Completa en Proyector** si hace falta.
+Si abres el HTML directamente, el navegador controla la ubicación y la pantalla completa según sus permisos. Puedes usar **Pantalla Completa en Proyector** si hace falta. Cada navegador usa sus propios datos locales. Si cambias de Chrome a Brave, vuelve a cargar el Excel y cualquier contenido que necesites en Brave.
 
 ## Itinerario de Excel
 
