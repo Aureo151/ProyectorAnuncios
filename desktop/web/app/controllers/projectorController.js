@@ -332,6 +332,12 @@
         updateProjectorConnDot();
       });
       desktop.onNotice(text => showToast(text, 'info'));
+      const updateButton = document.getElementById('checkForUpdates');
+      updateButton.addEventListener('click', desktop.checkForUpdates);
+      desktop.onUpdateStatus(status => {
+        updateButton.disabled = Boolean(status);
+        updateButton.textContent = status || 'Buscar actualizaciones';
+      });
       desktop.onArrow(moveProjection);
       document.getElementById('btnCloseDesktopProjector').addEventListener('click', desktop.closeProjector);
 

@@ -22,6 +22,8 @@
       onArrow: callback => listen('DESKTOP_ARROW', data => callback(data.direction)),
       onProjectorChanged: callback => listen('DESKTOP_PROJECTOR', data => callback(data.connected)),
       onNotice: callback => listen('DESKTOP_NOTICE', data => callback(data.text)),
+      checkForUpdates: () => send('check-updates'),
+      onUpdateStatus: callback => listen('DESKTOP_UPDATE_STATUS', data => callback(data.status)),
       pickVideo: () => send('pick-mp4'),
       onVideo: callback => listen('DESKTOP_VIDEO_SELECTED', data => callback(data.video)),
       toggleVideo: () => send('toggle-mp4'),

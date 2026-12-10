@@ -19,6 +19,8 @@ internal sealed class DesktopWindow : Form
     private FormWindowState savedPanelState;
     private BraveProjection? brave;
     private readonly System.Windows.Forms.Timer braveMonitor = new() { Interval = 400 };
+    private readonly CancellationTokenSource updateLifetime = new();
+    private bool updating;
 
     internal WebView2 Panel => panel;
     internal Form? Output => projector;
@@ -59,10 +61,12 @@ internal sealed class DesktopWindow : Form
         };
         FormClosing += (_, _) =>
         {
+            updateLifetime.Cancel();
             StopBrave(restoreProjector: false);
             braveMonitor.Dispose();
             projector?.Close();
         };
+        FormClosed += (_, _) => updateLifetime.Dispose();
     }
 
     private static WebView2 CreateWebView() => new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
@@ -171,6 +175,71 @@ internal sealed class DesktopWindow : Form
             case "toggle-mp4":
                 if (projectionReady) Send(projection, new { type = "DESKTOP_TOGGLE_MP4" });
                 break;
+            case "check-updates":
+                await CheckForUpdateAsync();
+                break;
+        }
+    }
+
+    private bool ProjectionInUse => opening || projector is not null || brave is not null || savedPanelBounds is not null;
+
+    private async Task CheckForUpdateAsync()
+    {
+        if (updating) return;
+        updating = true;
+        CancellationToken token = updateLifetime.Token;
+        string? installer = null;
+        bool installerStarted = false;
+        try
+        {
+            Send(panel, new { type = "DESKTOP_UPDATE_STATUS", status = "Buscando…" });
+            Version current = AppUpdates.CurrentVersion;
+            var update = await AppUpdates.FindAsync(current, token);
+            if (IsDisposed) return;
+            if (update is null)
+            {
+                SendNotice($"La versión {current} está al día.");
+                return;
+            }
+            if (ProjectionInUse)
+            {
+                SendNotice($"Está disponible la versión {update.Version}. Cierra la proyección antes de instalarla.");
+                return;
+            }
+
+            var answer = MessageBox.Show(this,
+                $"Versión actual {current}. Nueva versión {update.Version}.\n\n" +
+                "¿Descargar y abrir el instalador? La app se cerrará al iniciar la instalación.",
+                "Actualización del Proyector de Anuncios", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Information, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) return;
+
+            Send(panel, new { type = "DESKTOP_UPDATE_STATUS", status = "Descargando…" });
+            installer = await AppUpdates.DownloadAsync(update, token);
+            if (IsDisposed) return;
+            if (ProjectionInUse)
+            {
+                SendNotice("La proyección está abierta. Ciérrala y vuelve a buscar actualizaciones para instalar.");
+                return;
+            }
+            AppUpdates.OpenInstaller(installer);
+            installerStarted = true;
+            Close();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException)
+        {
+            SendNotice("La actualización tardó demasiado. Inténtalo otra vez cuando la conexión esté estable.");
+        }
+        catch (HttpRequestException)
+        {
+            SendNotice("No se pudo consultar o descargar la actualización. Comprueba la conexión e inténtalo de nuevo.");
+        }
+        finally
+        {
+            if (installer is not null && !installerStarted) AppUpdates.DeleteInstaller(installer);
+            updating = false;
+            Send(panel, new { type = "DESKTOP_UPDATE_STATUS", status = "" });
         }
     }
 

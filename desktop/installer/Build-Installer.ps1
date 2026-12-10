@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^\d{1,3}\.\d{1,3}\.\d{1,5}$')]
-    [string]$Version = '1.0.1',
+    [string]$Version = '1.0.2',
     [string]$OutputFolder = (Join-Path $PSScriptRoot 'output'),
     [string]$Wix = 'wix'
 )
@@ -16,7 +16,7 @@ $OutputFolder = (Resolve-Path -LiteralPath $OutputFolder).Path
 $output = Join-Path $OutputFolder "Proyector-Anuncios-Windows-x64-$Version.msi"
 
 try {
-    dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None -o $publish
+    dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None "-p:Version=$Version" -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar la aplicación.' }
 
     & $Wix build -arch x64 -culture es-es -bindpath "Publish=$publish" -d "Version=$Version" -pdbtype none -o $output $setup
