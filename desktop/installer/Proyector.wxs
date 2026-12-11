@@ -5,6 +5,8 @@
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <MajorUpgrade DowngradeErrorMessage="Ya está instalada una versión más reciente del Proyector de Anuncios." />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <Icon Id="ProyectorIcon" SourceFile="$(sys.SOURCEFILEDIR)..\branding\proyector.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ProyectorIcon" />
     <Property Id="WEBVIEW2_MACHINE">
       <RegistrySearch Id="FindMachineWebView2" Root="HKLM" Bitness="always32" Type="raw" Name="pv"
                       Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" />
@@ -33,9 +35,9 @@
       </Component>
       <Component Directory="INSTALLFOLDER" Id="DesktopShortcuts">
         <Shortcut Id="DesktopLink" Directory="DesktopFolder" Name="Proyector de Anuncios para Windows"
-                  Target="[#ProyectorExe]" WorkingDirectory="INSTALLFOLDER" />
+                  Target="[#ProyectorExe]" WorkingDirectory="INSTALLFOLDER" Icon="ProyectorIcon" />
         <Shortcut Id="StartLink" Directory="ProgramMenuFolder" Name="Proyector de Anuncios para Windows"
-                  Target="[#ProyectorExe]" WorkingDirectory="INSTALLFOLDER" />
+                  Target="[#ProyectorExe]" WorkingDirectory="INSTALLFOLDER" Icon="ProyectorIcon" />
         <RegistryValue Root="HKCU" Key="Software\ProyectorAnuncios\Instalador" Name="Installed"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>

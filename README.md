@@ -2,7 +2,7 @@
 
 ## Instalar la app de Windows
 
-[Descargar el instalador 1.0.2 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.0.2/Proyector-Anuncios-Windows-x64-1.0.2.msi). Abre el archivo descargado para instalar o actualizar la app.
+[Descargar el instalador 1.0.3 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.0.3/Proyector-Anuncios-Windows-x64-1.0.3.msi). Abre el archivo descargado para instalar o actualizar la app.
 
 A partir de la versión 1.0.2 puedes usar **Buscar actualizaciones** desde el panel.
 

@@ -32,6 +32,7 @@ internal sealed class DesktopWindow : Form
         dataFolder = profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "ProyectorAnuncios", "EdicionEscritorio");
         Text = "Proyector de Anuncios";
+        if (System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) is { } appIcon) Icon = appIcon;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1190, 780);
         MinimumSize = new Size(760, 550);
