@@ -194,6 +194,13 @@ const ProjectorProjectionView = (() => {
         </div>`;
     }
 
+    function renderAnnouncementDraft(preview, swatch, draft, churchName) {
+      const slide = { ...draft, title: draft.title || 'Título del anuncio' };
+      const theme = THEMES[slide.theme] || THEMES.navy;
+      swatch.className = `h-5 w-5 rounded border border-slate-600 ${theme}`;
+      preview.innerHTML = buildSlideHTML({ mode: 'slide', slides: [slide], slideIndex: 0, fontSize: 'md' }, churchName, true);
+    }
+
     function renderLivePreview(live, churchName) {
       const mini = document.getElementById('liveMiniPreview');
       if (!mini) return;
@@ -252,5 +259,5 @@ const ProjectorProjectionView = (() => {
       else video.pause();
     }
 
-    return { THEMES, escapeHtml, renderLivePreview, renderProjectorStage, toggleStageVideo };
+    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderProjectorStage, toggleStageVideo };
 })();

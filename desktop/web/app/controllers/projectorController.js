@@ -6,7 +6,7 @@
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
       saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName
     } = ProjectorModel;
-    const { renderLivePreview, renderProjectorStage } = ProjectorProjectionView;
+    const { renderAnnouncementDraft, renderLivePreview, renderProjectorStage } = ProjectorProjectionView;
     const {
       showToast, renderAnnouncements, renderBibleResults, renderBibleSearchPending,
       renderBibleBooks, renderBibleChapters, renderBibleSelection, updateBibleDbStatus,
@@ -483,12 +483,10 @@
 
       // Formulario Anuncio Texto
       const annForm = document.getElementById('textAnnouncementForm');
-      document.getElementById('btnToggleNewTextForm').addEventListener('click', () => annForm.classList.toggle('hidden'));
-      document.getElementById('btnCancelAnnForm').addEventListener('click', () => annForm.classList.add('hidden'));
-      annForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const newAnn = {
-          id: 'ann-' + Date.now(),
+      const annPreview = document.getElementById('annColorPreview');
+      const annSwatch = document.getElementById('annColorSwatch');
+      function readAnnouncement() {
+        return {
           type: 'text',
           dept: document.getElementById('annDept').value,
           schedule: document.getElementById('annSchedule').value.trim(),
@@ -496,8 +494,20 @@
           body: document.getElementById('annBody').value.trim(),
           theme: document.getElementById('annTheme').value
         };
-        addAnnouncement(newAnn);
+      }
+      function previewAnnouncement() {
+        renderAnnouncementDraft(annPreview, annSwatch, readAnnouncement(), state.churchName);
+      }
+      document.getElementById('btnToggleNewTextForm').addEventListener('click', () => {
+        if (!annForm.classList.toggle('hidden')) previewAnnouncement();
+      });
+      document.getElementById('btnCancelAnnForm').addEventListener('click', () => annForm.classList.add('hidden'));
+      annForm.addEventListener('input', previewAnnouncement);
+      annForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        addAnnouncement({ id: 'ann-' + Date.now(), ...readAnnouncement() });
         annForm.reset();
+        previewAnnouncement();
         annForm.classList.add('hidden');
         renderAnnouncements(getAllMediaItems());
         showToast('Anuncio guardado.', 'success');

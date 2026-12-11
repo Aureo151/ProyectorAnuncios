@@ -17,7 +17,7 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 Instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.0.3
+    .\desktop\installer\Build-Installer.ps1 -Version 1.0.4
 
 El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
 
