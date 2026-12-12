@@ -20,7 +20,7 @@
     let outputConnected = false;
     let braveActive = false;
     let powerPointActive = false;
-    let powerPointFinished = false;
+    let externalSlideFinished = false;
     const slideKeys = new Map([['ArrowLeft', -1], ['PageUp', -1], ['ArrowRight', 1], ['PageDown', 1]]);
     const extraPresentationKeys = new Map([['ArrowUp', -1], ['ArrowDown', 1], [' ', 1]]);
 
@@ -52,13 +52,16 @@
     }
 
     function updateExternalControls() {
-      document.getElementById('returnFromBrave').classList.toggle('hidden', !(braveActive || powerPointActive));
+      const returnButton = document.getElementById('returnFromBrave');
+      returnButton.classList.toggle('hidden', !(braveActive || powerPointActive));
+      returnButton.textContent = braveActive ? 'Cerrar video de YouTube' : 'Volver a Bienvenidos';
+      document.getElementById('closeYouTubeVideo').classList.toggle('hidden', !braveActive);
       if (braveActive) document.getElementById('liveStatusLabel').textContent = 'YouTube en Brave';
       if (powerPointActive) {
         document.getElementById('liveStatusLabel').textContent = 'PowerPoint en pantalla 2';
         document.getElementById('btnPrevSlide').disabled = false;
         document.getElementById('btnNextSlide').disabled = false;
-      } else if (powerPointFinished) {
+      } else if (externalSlideFinished) {
         document.getElementById('btnPrevSlide').disabled = state.live.slideIndex === 0;
         document.getElementById('btnNextSlide').disabled = state.live.slideIndex >= state.live.slides.length - 1;
       }
@@ -80,7 +83,7 @@
     function setProjectionMode(mode) {
       const leaveYouTube = braveActive || currentYouTube();
       const leavePowerPoint = powerPointActive || currentPowerPoint();
-      powerPointFinished = mode === 'standby' && Boolean(currentPowerPoint());
+      externalSlideFinished = mode === 'standby' && Boolean(currentPowerPoint() || currentYouTube());
       state.live.mode = mode;
       broadcastLiveState();
       if (leaveYouTube) desktop.stopBraveAndProject(livePayload());
@@ -88,8 +91,8 @@
     }
 
     function closeDesktopProjector() {
-      const resetPresentation = powerPointFinished || currentPowerPoint();
-      powerPointFinished = false;
+      const resetPresentation = externalSlideFinished || currentPowerPoint();
+      externalSlideFinished = false;
       if (resetPresentation) {
         state.live.mode = 'standby';
         broadcastLiveState();
@@ -149,7 +152,7 @@
 
     function projectSlides(slides, startIndex = 0, { bibleReading = false } = {}) {
       const leavingYouTube = Boolean(currentYouTube());
-      powerPointFinished = false;
+      externalSlideFinished = false;
       state.live.mode = 'slide';
       state.live.bibleReading = bibleReading;
       state.live.slides = slides;
@@ -164,10 +167,10 @@
         return;
       }
       const live = state.live;
-      if (powerPointFinished) {
+      if (externalSlideFinished) {
         const index = live.slideIndex + direction;
         if (!live.slides[index]) return;
-        powerPointFinished = false;
+        externalSlideFinished = false;
         live.mode = 'slide';
         live.slideIndex = index;
         presentCurrentSlide({ open: true });
@@ -581,6 +584,7 @@
       });
 
       const braveButton = document.getElementById('projectInBrave');
+      const closeYouTube = document.getElementById('closeYouTubeVideo');
       const returnButton = document.getElementById('returnFromBrave');
       const braveForm = document.getElementById('braveVideoForm');
       const braveUrl = document.getElementById('braveVideoUrl');
@@ -612,7 +616,9 @@
         if (!active) {
           updateProjectorConnDot();
           renderLivePreview(state.live, state.churchName);
+          const restoreFocus = document.activeElement === closeYouTube;
           updateExternalControls();
+          if (restoreFocus) braveButton.focus();
           return;
         }
         if (carouselTimer) toggleCarousel();
@@ -632,7 +638,7 @@
           setTargetScreen('secondary');
           document.getElementById('screenTargetSelect').value = 'secondary';
         } else if ((returnToWelcome || failed) && currentPowerPoint()) {
-          powerPointFinished = returnToWelcome;
+          externalSlideFinished = returnToWelcome;
           state.live.mode = 'standby';
           broadcastLiveState();
           if (returnToWelcome) desktop.openProjector(livePayload());
@@ -642,6 +648,9 @@
         updateExternalControls();
       });
       returnButton.addEventListener('click', () => setProjectionMode('standby'));
+      closeYouTube.addEventListener('click', () => {
+        if (braveActive) setProjectionMode('standby');
+      });
 
       // Poblar selector de libros
       const bookSel = document.getElementById('bibleBookSelect');
@@ -968,7 +977,7 @@
         const pageKey = e.key === 'PageUp' || e.key === 'PageDown';
         if (!(presenting && pageKey) && document.activeElement?.closest('input, textarea, select, audio, video, [contenteditable="true"]')) return;
         const direction = slideDirection(e, presenting);
-        if (direction && (powerPointActive || powerPointFinished || state.live.mode === 'slide')) { e.preventDefault(); moveProjection(direction); }
+        if (direction && (powerPointActive || externalSlideFinished || state.live.mode === 'slide')) { e.preventDefault(); moveProjection(direction); }
         else if (e.key === 'F9') { e.preventDefault(); document.getElementById('btnBlackout').click(); }
         else if (e.key === 'F10') { e.preventDefault(); document.getElementById('btnStandby').click(); }
         else if (e.key === 'F11') { e.preventDefault(); document.getElementById('btnClearText').click(); }

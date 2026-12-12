@@ -2,7 +2,7 @@
 
 El proyecto de escritorio está en esta carpeta. Requiere Windows, el SDK de .NET 10 y Microsoft Edge WebView2 Runtime.
 
-[Descargar el instalador 1.1.1 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.1/Proyector-Anuncios-Windows-x64-1.1.1.msi)
+[Descargar el instalador 1.1.2 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.2/Proyector-Anuncios-Windows-x64-1.1.2.msi)
 
 Desde la raíz del repositorio, abre PowerShell y ejecuta:
 
@@ -19,7 +19,7 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 Instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.1.1
+    .\desktop\installer\Build-Installer.ps1 -Version 1.1.2
 
 El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
 
@@ -42,6 +42,8 @@ En **Vista previa** puedes revisar contenido en grande en pantalla 1. Usa las fl
 Las flechas izquierda y derecha y las teclas Re Pág y Av Pág cambian de diapositiva. PowerPoint recibe las teclas al comenzar la presentación en pantalla 2. Los PDF también se pueden avanzar con Espacio.
 
 En **Videos → YouTube**, la pantalla completa automática en pantalla 2 y el bloqueo agresivo de anuncios solo para YouTube vienen activados. La app guarda estas opciones en la computadora y usa un perfil independiente de Brave. Importa desde el panel el Excel y los datos bíblicos que quieras usar.
+
+Usa **Cerrar video** para volver a **Bienvenidos**. Si estabas proyectando desde el **Programa del sábado**, pulsa **Siguiente** para continuar.
 
 ## Colaborar
 

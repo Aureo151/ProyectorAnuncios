@@ -122,7 +122,8 @@ internal sealed class BraveProjection : IDisposable
     private static async Task<bool> EnterVideoFullscreenAsync(IntPtr window, CancellationToken token)
     {
         await Task.Delay(500, token);
-        var deadline = DateTime.UtcNow.AddSeconds(18);
+        // A fresh Brave profile can take longer to reach the YouTube player.
+        var deadline = DateTime.UtcNow.AddSeconds(45);
         DateTime nextAction = DateTime.MinValue;
         var buttons = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
         while (DateTime.UtcNow < deadline)
@@ -139,24 +140,27 @@ internal sealed class BraveProjection : IDisposable
                 foreach (AutomationElement button in root.FindAll(TreeScope.Descendants, buttons))
                 {
                     string name = button.Current.Name.ToLower(CultureInfo.InvariantCulture);
-                    if (name.StartsWith("exit full screen") || name.StartsWith("salir de pantalla completa")) expanded = true;
+                    if (name.StartsWith("exit full screen") || name.StartsWith("exit fullscreen") || name.StartsWith("salir de pantalla completa")) expanded = true;
                     if (name.StartsWith("pause") || name.StartsWith("pausar") || name.StartsWith("pausa ")) playing = true;
-                    if (name.StartsWith("full screen") || name.StartsWith("pantalla completa")) fullscreen = button;
+                    if (name.StartsWith("full screen") || name.StartsWith("fullscreen") || name.StartsWith("pantalla completa")) fullscreen = button;
                     if (name is "play" or "reproducir" or "play (k)" or "reproducir (k)" ||
                         name.StartsWith("play keyboard shortcut") || name.StartsWith("reproducir método abreviado")) play = button;
                     if (name.StartsWith("unmute") || name.StartsWith("activar sonido") || name.StartsWith("dejar de silenciar")) unmute = button;
                 }
                 if (expanded && playing && unmute is null) return true;
-                if (DateTime.UtcNow >= nextAction && (expanded ? (playing ? unmute : play) : fullscreen ?? play) is { } control &&
-                    control.TryGetCurrentPattern(InvokePattern.Pattern, out object? pattern))
+                if (DateTime.UtcNow >= nextAction && (expanded ? (playing ? unmute : play) : fullscreen ?? play) is { } control)
                 {
                     token.ThrowIfCancellationRequested();
                     nextAction = DateTime.UtcNow.AddMilliseconds(1500);
                     if (GetForegroundWindow() != window) SetForegroundWindow(window);
                     control.SetFocus();
-                    // Use the focused browser control for actions that need a user gesture.
                     token.ThrowIfCancellationRequested();
-                    if (!control.Current.HasKeyboardFocus || GetForegroundWindow() != window || !PressEnter())
+                    bool enteringFullscreen = !expanded && control == fullscreen;
+                    // YouTube's F shortcut supplies a real keyboard gesture to the player.
+                    bool sent = GetForegroundWindow() == window && (enteringFullscreen
+                        ? PressKey(0x46)
+                        : control.Current.HasKeyboardFocus && PressKey(0x0D));
+                    if (!sent && control.TryGetCurrentPattern(InvokePattern.Pattern, out object? pattern))
                         ((InvokePattern)pattern).Invoke();
                 }
             }
@@ -192,13 +196,12 @@ internal sealed class BraveProjection : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
-    private static bool PressEnter()
+    private static bool PressKey(ushort key)
     {
-        const ushort enter = 0x0D;
         Input[] input =
         [
-            new() { Type = 1, Data = new() { Key = new() { VirtualKey = enter } } },
-            new() { Type = 1, Data = new() { Key = new() { VirtualKey = enter, Flags = 2 } } }
+            new() { Type = 1, Data = new() { Key = new() { VirtualKey = key } } },
+            new() { Type = 1, Data = new() { Key = new() { VirtualKey = key, Flags = 2 } } }
         ];
         return SendInput((uint)input.Length, input, Marshal.SizeOf<Input>()) == input.Length;
     }

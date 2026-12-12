@@ -382,6 +382,7 @@ internal sealed class DesktopWindow : Form
             ?? throw new InvalidOperationException("Windows no detecta Pantalla 2. Conéctala y usa el modo Extender.");
         StopPowerPoint();
         StopBrave(restoreProjector: false);
+        projector?.Hide();
         Rectangle bounds = fullscreen ? target.Bounds : target.WorkingArea;
         BraveProjection session;
         try
@@ -394,7 +395,6 @@ internal sealed class DesktopWindow : Form
             throw;
         }
         brave = session;
-        projector?.Hide();
         Send(panel, new { type = "DESKTOP_BRAVE", active = true, inProgram });
         braveMonitor.Start();
         try
