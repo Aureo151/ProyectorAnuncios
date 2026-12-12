@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -21,6 +22,13 @@ internal sealed class DesktopWindow : Form
     private readonly System.Windows.Forms.Timer braveMonitor = new() { Interval = 400 };
     private readonly CancellationTokenSource updateLifetime = new();
     private bool updating;
+    private bool importingPresentation;
+    private readonly List<LocalPresentation> presentations = [];
+    private readonly Dictionary<Guid, string> powerPointFiles = [];
+    private PowerPointProjection? powerPoint;
+    private readonly System.Windows.Forms.Timer powerPointMonitor = new() { Interval = 250 };
+    private static readonly string[] VideoExtensions = [".mp4", ".m4v", ".webm", ".mov"];
+    private static readonly string[] AudioExtensions = [".mp3", ".wav", ".m4a", ".ogg", ".opus", ".flac"];
 
     internal WebView2 Panel => panel;
     internal Form? Output => projector;
@@ -60,14 +68,25 @@ internal sealed class DesktopWindow : Form
         {
             if (brave?.HasExited == true) StopBrave();
         };
+        powerPointMonitor.Tick += (_, _) =>
+        {
+            if (powerPoint is { } session && (session.HasEnded || Screen.AllScreens.All(screen => screen.Primary)))
+                StopPowerPoint(returnToWelcome: true);
+        };
         FormClosing += (_, _) =>
         {
             updateLifetime.Cancel();
             StopBrave(restoreProjector: false);
             braveMonitor.Dispose();
+            StopPowerPoint();
+            powerPointMonitor.Dispose();
             projector?.Close();
         };
-        FormClosed += (_, _) => updateLifetime.Dispose();
+        FormClosed += (_, _) =>
+        {
+            updateLifetime.Dispose();
+            foreach (var presentation in presentations) presentation.Dispose();
+        };
     }
 
     private static WebView2 CreateWebView() => new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
@@ -119,7 +138,7 @@ internal sealed class DesktopWindow : Form
                     projector?.Close();
                     break;
                 case "video-error":
-                    SendNotice("No se pudo reproducir el MP4. Comprueba que el archivo siga disponible y que use H.264.");
+                    SendVideoNotice();
                     break;
             }
             return;
@@ -134,12 +153,14 @@ internal sealed class DesktopWindow : Form
                 lastUpdate = payload.GetRawText();
                 if (action.GetString() == "open")
                 {
+                    StopPowerPoint();
                     StopBrave();
                     await OpenProjectionAsync();
                 }
                 else SendProjectionUpdate();
                 break;
             case "close":
+                StopPowerPoint();
                 StopBrave(restoreProjector: false);
                 projector?.Close();
                 break;
@@ -162,19 +183,32 @@ internal sealed class DesktopWindow : Form
                 await OpenProjectionAsync();
                 break;
             case "pick-mp4":
-                using (var dialog = new OpenFileDialog
-                {
-                    Title = "Elegir video MP4",
-                    Filter = "Videos MP4 (*.mp4)|*.mp4",
-                    CheckFileExists = true,
-                    InitialDirectory = AppContext.BaseDirectory
-                })
-                {
-                    if (dialog.ShowDialog(this) == DialogResult.OK) Send(panel, VideoSelection(dialog.FileName));
-                }
+                if (ChooseFile("Elegir video", "Videos", VideoExtensions) is { } videoPath)
+                    Send(panel, VideoSelection(videoPath));
+                break;
+            case "pick-audio":
+                if (ChooseFile("Elegir música", "Archivos de audio", AudioExtensions) is { } audioPath)
+                    Send(panel, new { type = "DESKTOP_AUDIO_SELECTED", title = Path.GetFileName(audioPath), url = new Uri(audioPath).AbsoluteUri });
+                break;
+            case "pick-presentation":
+                await PickPresentationAsync();
+                break;
+            case "start-powerpoint" when message.TryGetProperty("id", out var presentationId)
+                                      && presentationId.ValueKind == JsonValueKind.String && presentationId.TryGetGuid(out var id):
+                OpenPowerPoint(id);
+                break;
+            case "stop-powerpoint":
+                StopPowerPoint();
+                break;
+            case "powerpoint-step" when message.TryGetProperty("direction", out var powerPointStep)
+                                     && powerPointStep.TryGetInt32(out int powerPointDirection) && powerPointDirection is -1 or 1:
+                powerPoint?.Move(powerPointDirection);
                 break;
             case "toggle-mp4":
                 if (projectionReady) Send(projection, new { type = "DESKTOP_TOGGLE_MP4" });
+                break;
+            case "video-error":
+                SendVideoNotice();
                 break;
             case "check-updates":
                 await CheckForUpdateAsync();
@@ -182,7 +216,101 @@ internal sealed class DesktopWindow : Form
         }
     }
 
-    private bool ProjectionInUse => opening || projector is not null || brave is not null || savedPanelBounds is not null;
+    private void SendVideoNotice() =>
+        SendNotice("No se pudo reproducir este video. Comprueba que el archivo siga disponible o prueba MP4 con H.264.");
+
+    private string? ChooseFile(string title, string label, string[] extensions)
+    {
+        string filter = string.Join(';', extensions.Select(extension => "*" + extension));
+        using var dialog = new OpenFileDialog { Title = title, Filter = $"{label} ({filter})|{filter}", CheckFileExists = true };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return null;
+        if (!extensions.Contains(Path.GetExtension(dialog.FileName), StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Elige un archivo en uno de los formatos indicados.");
+        return dialog.FileName;
+    }
+
+    private async Task PickPresentationAsync()
+    {
+        if (importingPresentation || ChooseFile("Elegir presentación", "Presentaciones", [".pdf", ".pptx"]) is not { } path)
+            return;
+        if (Path.GetExtension(path).Equals(".pptx", StringComparison.OrdinalIgnoreCase))
+        {
+            var id = Guid.NewGuid();
+            var title = Path.GetFileNameWithoutExtension(path);
+            powerPointFiles.Add(id, path);
+            Send(panel, new
+            {
+                type = "DESKTOP_PRESENTATION_SELECTED", title, format = "pptx",
+                slides = new[] { new { type = "powerpoint", title, id } }
+            });
+            return;
+        }
+        importingPresentation = true;
+        Send(panel, new { type = "DESKTOP_PRESENTATION_BUSY", busy = true });
+        try
+        {
+            var result = await LocalPresentation.LoadAsync(path);
+            if (IsDisposed)
+            {
+                result.Dispose();
+                return;
+            }
+            presentations.Add(result);
+            Send(panel, new
+            {
+                type = "DESKTOP_PRESENTATION_SELECTED", title = result.Title, format = "pdf",
+                slides = result.Slides.Select(slide => new { type = slide.Type, title = slide.Title, url = slide.Url })
+            });
+        }
+        finally
+        {
+            importingPresentation = false;
+            Send(panel, new { type = "DESKTOP_PRESENTATION_BUSY", busy = false });
+        }
+    }
+
+    private void OpenPowerPoint(Guid id)
+    {
+        try
+        {
+            Screen target = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary)
+                ?? throw new InvalidOperationException("Windows no detecta Pantalla 2. Conéctala y usa el modo Extender.");
+            if (!powerPointFiles.TryGetValue(id, out string? path))
+                throw new InvalidOperationException("Vuelve a elegir el archivo de PowerPoint.");
+
+            StopPowerPoint();
+            powerPoint = PowerPointProjection.Start(path, target.Bounds);
+            StopBrave(restoreProjector: false);
+            projector?.Hide();
+            if (!Screen.FromControl(this).Primary && Screen.PrimaryScreen is { } primary)
+            {
+                FormWindowState state = WindowState;
+                WindowState = FormWindowState.Normal;
+                Location = primary.WorkingArea.Location;
+                WindowState = state;
+            }
+            powerPointMonitor.Start();
+            Send(panel, new { type = "DESKTOP_POWERPOINT", active = true });
+        }
+        catch (Exception error)
+        {
+            StopPowerPoint();
+            if (brave is null) projector?.Show();
+            Send(panel, new { type = "DESKTOP_POWERPOINT", active = false, failed = true });
+            SendNotice(error is COMException ? "PowerPoint no pudo abrir la presentación." : error.Message);
+        }
+    }
+
+    private void StopPowerPoint(bool returnToWelcome = false)
+    {
+        if (powerPoint is not { } session) return;
+        powerPoint = null;
+        powerPointMonitor.Stop();
+        session.Dispose();
+        Send(panel, new { type = "DESKTOP_POWERPOINT", active = false, returnToWelcome });
+    }
+
+    private bool ProjectionInUse => opening || projector is not null || brave is not null || powerPoint is not null || savedPanelBounds is not null;
 
     private async Task CheckForUpdateAsync()
     {
@@ -249,6 +377,7 @@ internal sealed class DesktopWindow : Form
         var video = BraveProjection.YouTubeUrl(input);
         Screen target = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary)
             ?? throw new InvalidOperationException("Windows no detecta Pantalla 2. Conéctala y usa el modo Extender.");
+        StopPowerPoint();
         StopBrave(restoreProjector: false);
         BraveProjection session;
         try
@@ -290,8 +419,8 @@ internal sealed class DesktopWindow : Form
 
     internal static object VideoSelection(string path)
     {
-        if (!File.Exists(path) || !Path.GetExtension(path).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Elige un archivo MP4 disponible en esta computadora.");
+        if (!File.Exists(path) || !VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Elige un video compatible disponible en esta computadora.");
         return new
         {
             type = "DESKTOP_VIDEO_SELECTED",
@@ -303,6 +432,7 @@ internal sealed class DesktopWindow : Form
     {
         if (projector is { IsDisposed: false } || opening)
         {
+            if (brave is null && powerPoint is null) projector?.Show();
             if (projectionReady) Send(panel, new { type = "DESKTOP_PROJECTOR", connected = true });
             SendProjectionUpdate();
             return;
@@ -339,7 +469,7 @@ internal sealed class DesktopWindow : Form
         {
             window.Show(this);
             await ConfigureAsync(view, new UriBuilder(entry) { Query = "projector=1" }.Uri);
-            if (brave is not null && !window.IsDisposed) window.Hide();
+            if ((brave is not null || powerPoint is not null) && !window.IsDisposed) window.Hide();
             if (!window.IsDisposed) Send(panel, new { type = "DESKTOP_PROJECTOR", connected = true });
         }
         catch

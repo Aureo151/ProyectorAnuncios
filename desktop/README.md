@@ -2,6 +2,8 @@
 
 El proyecto de escritorio está en esta carpeta. Requiere Windows, el SDK de .NET 10 y Microsoft Edge WebView2 Runtime.
 
+[Descargar el instalador 1.1.0 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.0/Proyector-Anuncios-Windows-x64-1.1.0.msi)
+
 Desde la raíz del repositorio, abre PowerShell y ejecuta:
 
     dotnet run --project desktop/ProyectorEscritorio.csproj
@@ -17,7 +19,7 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 Instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.0.4
+    .\desktop\installer\Build-Installer.ps1 -Version 1.1.0
 
 El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
 
@@ -30,7 +32,12 @@ Desde **Buscar actualizaciones**, la app consulta las publicaciones de GitHub co
 1. Conecta el proyector y elige **Extender** con Win + P.
 2. En la app selecciona **Pantalla 2** y proyecta un anuncio. La salida ocupa la segunda pantalla y el panel queda disponible en la primera.
 3. En **Itinerario**, importa el Excel de ejemplo incluido en la salida.
-4. En **Videos MP4**, elige un archivo local para proyectarlo, pausarlo o añadirlo al Programa del sábado durante esa sesión.
+4. En **Presentaciones**, elige un PDF o PPTX y pulsa **Proyectar** o **Añadir al programa**. Los PDF se proyectan como páginas. Los PPTX se abren con PowerPoint en pantalla 2 con sus animaciones, transiciones y videos, mientras el panel queda en pantalla 1. Usa **Volver a Bienvenidos** o Esc para terminar. Los archivos cargados y sus entradas en el programa duran solo la sesión.
+5. En **Música**, usa **Pistas** para cargar y reproducir audios individuales. En **Listas de reproducción**, crea listas, añade pistas y ordénalas para que suenen seguidas. Las pistas y las listas nuevas duran solo la sesión. **Conservar** las guarda en el perfil local junto con los audios necesarios para reproducirlas al volver a abrir la app.
+6. En **Videos**, elige un MP4, M4V, MOV o WebM. La reproducción depende de los códecs del archivo. Puedes proyectarlo, pausarlo o añadirlo al programa de esa sesión.
+7. En **Biblia**, marca los versículos que quieres leer y pulsa **Añadir selección al programa**. El fondo de Biblia se aplica al mostrar versículos. Para otras diapositivas, los fondos de culto y los paisajes están en **Fondo de proyección**.
+
+Las flechas izquierda y derecha y las teclas Re Pág y Av Pág cambian de diapositiva. Esto permite usar presentadores que envían esas teclas.
 
 La app usa un perfil local independiente de Brave. Importa desde el panel el Excel y los datos bíblicos que quieras usar.
 

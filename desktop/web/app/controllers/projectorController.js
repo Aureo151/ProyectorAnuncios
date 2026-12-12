@@ -9,7 +9,7 @@
     const { renderAnnouncementDraft, renderLivePreview, renderProjectorStage } = ProjectorProjectionView;
     const {
       showToast, renderAnnouncements, renderBibleResults, renderBibleSearchPending,
-      renderBibleBooks, renderBibleChapters, renderBibleSelection, updateBibleDbStatus,
+      renderBibleBooks, renderBibleChapters, updateBibleDbStatus,
       renderServiceQueue, renderProjectorConnection, renderTickerToggle, renderCarouselToggle
     } = ProjectorPanelView;
     let carouselTimer = null;
@@ -19,9 +19,12 @@
     const desktop = window.desktopProjection;
     let outputConnected = false;
     let braveActive = false;
+    let powerPointActive = false;
+    let powerPointFinished = false;
+    const slideKeys = new Map([['ArrowLeft', -1], ['PageUp', -1], ['ArrowRight', 1], ['PageDown', 1]]);
 
     function updateProjectorConnDot() {
-      const connected = outputConnected || braveActive;
+      const connected = outputConnected || braveActive || powerPointActive;
       renderProjectorConnection(connected, desktop);
       document.getElementById('btnCloseDesktopProjector').disabled = !connected;
     }
@@ -36,23 +39,56 @@
       return mode === 'slide' && slide?.type === 'youtube' ? slide : null;
     }
 
+    function currentPowerPoint() {
+      const { mode, slides, slideIndex } = state.live;
+      const slide = slides[slideIndex];
+      return mode === 'slide' && slide?.type === 'powerpoint' ? slide : null;
+    }
+
+    function updateExternalControls() {
+      document.getElementById('returnFromBrave').classList.toggle('hidden', !(braveActive || powerPointActive));
+      if (braveActive) document.getElementById('liveStatusLabel').textContent = 'YouTube en Brave';
+      if (powerPointActive) {
+        document.getElementById('liveStatusLabel').textContent = 'PowerPoint en pantalla 2';
+        document.getElementById('btnPrevSlide').disabled = false;
+        document.getElementById('btnNextSlide').disabled = false;
+      } else if (powerPointFinished) {
+        document.getElementById('btnPrevSlide').disabled = state.live.slideIndex === 0;
+        document.getElementById('btnNextSlide').disabled = state.live.slideIndex >= state.live.slides.length - 1;
+      }
+    }
+
     function broadcastLiveState() {
       saveLiveState();
       desktop.sendLiveUpdate(livePayload());
       renderLivePreview(state.live, state.churchName);
-      if (braveActive) document.getElementById('liveStatusLabel').textContent = 'YouTube en Brave';
+      updateExternalControls();
       if (!document.getElementById('projectorScreen').classList.contains('hidden')) {
         renderProjectorStage(state.live, state.churchName);
       }
       const isVideo = state.live.mode === 'slide' && state.live.slides[state.live.slideIndex]?.type === 'video';
       document.getElementById('toggleLocalVideo').disabled = !isVideo;
+      if (isVideo) document.getElementById('localMusicPlayer').pause();
     }
 
     function setProjectionMode(mode) {
       const leaveYouTube = braveActive || currentYouTube();
+      const leavePowerPoint = powerPointActive || currentPowerPoint();
+      powerPointFinished = mode === 'standby' && Boolean(currentPowerPoint());
       state.live.mode = mode;
       broadcastLiveState();
       if (leaveYouTube) desktop.stopBraveAndProject(livePayload());
+      else if (leavePowerPoint) desktop.openProjector(livePayload());
+    }
+
+    function closeDesktopProjector() {
+      const resetPresentation = powerPointFinished || currentPowerPoint();
+      powerPointFinished = false;
+      if (resetPresentation) {
+        state.live.mode = 'standby';
+        broadcastLiveState();
+      }
+      desktop.closeProjector();
     }
 
     function enterLocalFullscreen() {
@@ -81,6 +117,13 @@
 
     function presentCurrentSlide({ open = false, leavingYouTube = false } = {}) {
       broadcastLiveState();
+      const presentation = currentPowerPoint();
+      if (presentation) {
+        exitLocalFullscreen();
+        desktop.startPowerPoint(presentation.id);
+        return;
+      }
+      if (powerPointActive) desktop.stopPowerPoint();
       const video = currentYouTube();
       if (video) {
         desktop.startBrave(video.url, true);
@@ -100,6 +143,7 @@
 
     function projectSlides(slides, startIndex = 0, { bibleReading = false } = {}) {
       const leavingYouTube = Boolean(currentYouTube());
+      powerPointFinished = false;
       state.live.mode = 'slide';
       state.live.bibleReading = bibleReading;
       state.live.slides = slides;
@@ -109,7 +153,20 @@
     }
 
     async function moveProjection(direction) {
+      if (powerPointActive) {
+        desktop.movePowerPoint(direction);
+        return;
+      }
       const live = state.live;
+      if (powerPointFinished) {
+        const index = live.slideIndex + direction;
+        if (!live.slides[index]) return;
+        powerPointFinished = false;
+        live.mode = 'slide';
+        live.slideIndex = index;
+        presentCurrentSlide({ open: true });
+        return;
+      }
       if (live.mode !== 'slide') return;
       const current = live.slides[live.slideIndex];
       if (live.bibleReading && current?.bibleVerse) {
@@ -136,6 +193,22 @@
     function updateProgram() {
       saveServiceQueue();
       renderServiceQueue(state.serviceQueue);
+    }
+
+    function renderSelectedVerseActions() {
+      document.getElementById('bibleSelectionActions').classList.toggle('hidden', state.selectedVerses.size === 0);
+    }
+
+    function selectedBibleVerses() {
+      return state.currentBibleResults.filter((_, index) => state.selectedVerses.has(index));
+    }
+
+    function queueBiblePassage(slides, count) {
+      const label = slides.length === 1 ? slides[0].reference : `${slides[0].reference} y más`;
+      const sublabel = count === 1 ? `Biblia ${state.bibleVersion}` : `Biblia ${state.bibleVersion} · ${count} versículos`;
+      state.serviceQueue.push({ label, sublabel, slides });
+      updateProgram();
+      showToast(count === 1 ? 'Versículo añadido al Programa del sábado.' : 'Selección añadida al Programa del sábado.', 'success');
     }
 
     function programSchedule(week) {
@@ -198,7 +271,7 @@
       screenSel.value = state.targetScreen || 'secondary';
       screenSel.addEventListener('change', (e) => {
         setTargetScreen(e.target.value);
-        if (state.targetScreen === 'primary') desktop.closeProjector();
+        if (state.targetScreen === 'primary') closeDesktopProjector();
         updateProjectorConnDot();
       });
 
@@ -249,7 +322,8 @@
     async function searchBible(query) {
       const searchId = ++bibleSearchId;
       state.selectedVerses.clear();
-      renderBibleSelection(0);
+      state.currentBibleResults = [];
+      renderSelectedVerseActions();
       const { title, results } = await findBibleVerses(query, state.bibleVersion, renderBibleSearchPending);
       if (searchId !== bibleSearchId) return;
       document.getElementById('bibleResultsTitle').textContent = title;
@@ -317,9 +391,10 @@
         desktop.onVideoToggle(ProjectorProjectionView.toggleStageVideo);
         window.addEventListener('keydown', event => {
           if (event.key === 'Escape') desktop.closeProjector();
-          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          const direction = slideKeys.get(event.key);
+          if (direction && state.live.mode === 'slide') {
             event.preventDefault();
-            desktop.moveSlide(event.key === 'ArrowLeft' ? -1 : 1);
+            desktop.moveSlide(direction);
           }
         });
         const stored = await restoreStoredLive(state.live);
@@ -339,7 +414,7 @@
         updateButton.textContent = status || 'Buscar actualizaciones';
       });
       desktop.onArrow(moveProjection);
-      document.getElementById('btnCloseDesktopProjector').addEventListener('click', desktop.closeProjector);
+      document.getElementById('btnCloseDesktopProjector').addEventListener('click', closeDesktopProjector);
 
       await loadLibrary();
       if (currentYouTube()) state.live.mode = 'standby';
@@ -369,6 +444,37 @@
         importedWeeks: refreshProgramWeeks
       });
 
+      let localPresentation = null;
+      const choosePresentation = document.getElementById('choosePresentation');
+      const presentationName = document.getElementById('localPresentationName');
+      choosePresentation.addEventListener('click', desktop.pickPresentation);
+      desktop.onPresentationBusy(busy => {
+        choosePresentation.disabled = busy;
+        choosePresentation.textContent = busy ? 'Preparando diapositivas…' : 'Elegir presentación';
+      });
+      desktop.onPresentation(result => {
+        localPresentation = result;
+        presentationName.textContent = result.format === 'pptx'
+          ? `${result.title} · PowerPoint`
+          : `${result.title} · ${result.slides.length} diapositivas`;
+        document.getElementById('projectPresentation').disabled = false;
+        document.getElementById('queuePresentation').disabled = false;
+      });
+      document.getElementById('projectPresentation').addEventListener('click', () => {
+        if (!localPresentation) return;
+        if (carouselTimer) toggleCarousel();
+        projectSlides(localPresentation.slides);
+      });
+      document.getElementById('queuePresentation').addEventListener('click', () => {
+        if (!localPresentation) return;
+        state.serviceQueue.push({ label: localPresentation.title, sublabel: 'Presentación', slides: localPresentation.slides });
+        updateProgram();
+        showToast('Presentación añadida a Programa del sábado.', 'success');
+      });
+
+      const music = document.getElementById('localMusicPlayer');
+      MusicController.init(showToast);
+
       let localVideo = null;
       document.getElementById('chooseLocalVideo').addEventListener('click', desktop.pickVideo);
       desktop.onVideo(video => {
@@ -384,7 +490,7 @@
       });
       document.getElementById('queueLocalVideo').addEventListener('click', () => {
         if (!localVideo) return;
-        state.serviceQueue.push({ label: localVideo.title, sublabel: 'Video MP4', slides: [localVideo] });
+        state.serviceQueue.push({ label: localVideo.title, sublabel: 'Video local', slides: [localVideo] });
         updateProgram();
         showToast('Video añadido a Programa del sábado.', 'success');
       });
@@ -412,19 +518,37 @@
       desktop.onBraveChanged((active, inProgram) => {
         braveActive = active;
         braveButton.disabled = active;
-        returnButton.classList.toggle('hidden', !active);
         if (!active) {
           updateProjectorConnDot();
           renderLivePreview(state.live, state.churchName);
+          updateExternalControls();
           return;
         }
         if (carouselTimer) toggleCarousel();
+        music.pause();
         if (state.targetScreen === 'primary') exitLocalFullscreen();
         setTargetScreen('secondary');
         document.getElementById('screenTargetSelect').value = 'secondary';
         updateProjectorConnDot();
         if (!inProgram) state.live.mode = 'standby';
         broadcastLiveState();
+      });
+      desktop.onPowerPointChanged(({ active, returnToWelcome, failed }) => {
+        powerPointActive = active;
+        if (active) {
+          if (carouselTimer) toggleCarousel();
+          music.pause();
+          setTargetScreen('secondary');
+          document.getElementById('screenTargetSelect').value = 'secondary';
+        } else if ((returnToWelcome || failed) && currentPowerPoint()) {
+          powerPointFinished = returnToWelcome;
+          state.live.mode = 'standby';
+          broadcastLiveState();
+          if (returnToWelcome) desktop.openProjector(livePayload());
+        }
+        updateProjectorConnDot();
+        renderLivePreview(state.live, state.churchName);
+        updateExternalControls();
       });
       returnButton.addEventListener('click', () => setProjectionMode('standby'));
 
@@ -619,10 +743,13 @@
         const toggleEl = e.target.closest('[data-action="toggle-verse"]');
         if (toggleEl) {
           const idx = parseInt(toggleEl.dataset.idx, 10);
+          if (!state.currentBibleResults[idx]) return;
+          const restoreFocus = toggleEl.contains(document.activeElement);
           if (state.selectedVerses.has(idx)) state.selectedVerses.delete(idx);
           else state.selectedVerses.add(idx);
-          renderBibleSelection(state.selectedVerses.size);
+          renderSelectedVerseActions();
           renderBibleResults(state.currentBibleResults, state.selectedVerses, state.bibleVersion);
+          if (restoreFocus) document.querySelector(`[data-action="toggle-verse"][data-idx="${idx}"] input`)?.focus();
           return;
         }
         const btn = e.target.closest('button[data-action]');
@@ -635,22 +762,23 @@
           if (carouselTimer) toggleCarousel();
           projectSlides(slides, 0, { bibleReading: true });
         } else if (btn.dataset.action === 'queue-verse') {
-          state.serviceQueue.push({ label: `${v.bookName} ${v.chapter}:${v.verse}`, sublabel: `Biblia ${state.bibleVersion}`, slides });
-          updateProgram();
-          showToast('Versículo añadido a Programa del sábado.', 'success');
+          queueBiblePassage(slides, 1);
         }
       });
 
       document.getElementById('btnProjectSelectedRange').addEventListener('click', () => {
-        const chosen = Array.from(state.selectedVerses).sort((a, b) => a - b).map(i => state.currentBibleResults[i]).filter(Boolean);
+        const chosen = selectedBibleVerses();
         if (!chosen.length) return;
-        const slides = chunkBiblePassages(chosen, chosen[0].bookName, chosen[0].chapter, state.bibleVersion);
         if (carouselTimer) toggleCarousel();
         if (chosen.length === 1) {
           projectSlides([makeBibleVerseSlide(chosen[0], state.bibleVersion)], 0, { bibleReading: true });
         } else {
-          projectSlides(slides, 0);
+          projectSlides(chunkBiblePassages(chosen, state.bibleVersion));
         }
+      });
+      document.getElementById('btnQueueSelectedRange').addEventListener('click', () => {
+        const chosen = selectedBibleVerses();
+        if (chosen.length) queueBiblePassage(chunkBiblePassages(chosen, state.bibleVersion), chosen.length);
       });
 
       document.getElementById('btnStartProgram').addEventListener('click', () => startProgram());
@@ -707,12 +835,15 @@
       });
 
       document.getElementById('btnOpenProjectorWindow').addEventListener('click', () => {
-        if (!braveActive) presentCurrentSlide({ open: true });
+        if (!braveActive && !powerPointActive) presentCurrentSlide({ open: true });
       });
       setInterval(updateProjectorConnDot, 2000);
 
 
-      document.getElementById('btnFullscreenLocal').addEventListener('click', enterLocalFullscreen);
+      document.getElementById('btnFullscreenLocal').addEventListener('click', () => {
+        if (powerPointActive) closeDesktopProjector();
+        enterLocalFullscreen();
+      });
       document.getElementById('exitFullscreenBtn').addEventListener('click', exitLocalFullscreen);
 
       // Modal Nombre de Iglesia
@@ -734,13 +865,16 @@
 
       // Atajos de Teclado
       window.addEventListener('keydown', (e) => {
-        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-        if (e.key === 'ArrowRight') { e.preventDefault(); document.getElementById('btnNextSlide').click(); }
-        else if (e.key === 'ArrowLeft') { e.preventDefault(); document.getElementById('btnPrevSlide').click(); }
+        if (['INPUT', 'TEXTAREA', 'SELECT', 'AUDIO', 'VIDEO'].includes(document.activeElement.tagName)) return;
+        const direction = slideKeys.get(e.key);
+        if (direction && (powerPointActive || powerPointFinished || state.live.mode === 'slide')) { e.preventDefault(); moveProjection(direction); }
         else if (e.key === 'F9') { e.preventDefault(); document.getElementById('btnBlackout').click(); }
         else if (e.key === 'F10') { e.preventDefault(); document.getElementById('btnStandby').click(); }
         else if (e.key === 'F11') { e.preventDefault(); document.getElementById('btnClearText').click(); }
-        else if (e.key === 'Escape') exitLocalFullscreen();
+        else if (e.key === 'Escape') {
+          if (powerPointActive) setProjectionMode('standby');
+          else exitLocalFullscreen();
+        }
       });
 
       lucide.createIcons();

@@ -260,35 +260,30 @@ const ProjectorModel = (() => {
       return { book, chapter, vStart, vEnd };
     }
 
-    function chunkBiblePassages(verses, bookName, chapter, version) {
-      // Divide en diapositivas legibles (máx ~240 caracteres por diapositiva)
+    function chunkBiblePassages(verses, version) {
       const slides = [];
-      let buffer = [];
-      let charCount = 0;
+      let previous;
+      let slide;
+      let rangeStart;
+      let rangePrefix;
 
-      for (const v of verses) {
-        if (charCount + v.text.length > 240 && buffer.length > 0) {
-          const refRange = buffer.length === 1 ? `${buffer[0].verse}` : `${buffer[0].verse}-${buffer[buffer.length - 1].verse}`;
-          slides.push({
-            type: 'bible',
-            version,
-            reference: `${bookName} ${chapter}:${refRange}`,
-            text: buffer.map(x => x.text).join(' ')
-          });
-          buffer = [];
-          charCount = 0;
+      for (const verse of verses) {
+        const number = Number(verse.verse);
+        if (!slide || previous.bookName !== verse.bookName || previous.chapter !== verse.chapter
+            || slide.text.length + verse.text.length + 1 > 240) {
+          rangePrefix = `${verse.bookName} ${verse.chapter}:`;
+          rangeStart = number;
+          slide = { type: 'bible', version, reference: rangePrefix + number, text: verse.text };
+          slides.push(slide);
+        } else {
+          if (number !== Number(previous.verse) + 1) {
+            rangePrefix = slide.reference + ', ';
+            rangeStart = number;
+          }
+          slide.reference = rangePrefix + (rangeStart === number ? number : `${rangeStart}-${number}`);
+          slide.text += ' ' + verse.text;
         }
-        buffer.push(v);
-        charCount += v.text.length;
-      }
-      if (buffer.length > 0) {
-        const refRange = buffer.length === 1 ? `${buffer[0].verse}` : `${buffer[0].verse}-${buffer[buffer.length - 1].verse}`;
-        slides.push({
-          type: 'bible',
-          version,
-          reference: `${bookName} ${chapter}:${refRange}`,
-          text: buffer.map(x => x.text).join(' ')
-        });
+        previous = verse;
       }
       return slides;
     }
@@ -319,7 +314,7 @@ const ProjectorModel = (() => {
     }
 
     function makeBibleVerseSlide(verse, version) {
-      const slide = chunkBiblePassages([verse], verse.bookName, verse.chapter, version)[0];
+      const slide = chunkBiblePassages([verse], version)[0];
       return { ...slide, bibleVerse: { book: Number(verse.book), chapter: Number(verse.chapter), verse: Number(verse.verse) } };
     }
 
@@ -442,10 +437,14 @@ const ProjectorModel = (() => {
       }));
     }
 
-    function photoReferences() {
+    function isSessionMedia(slide) {
+      return ['video', 'presentation', 'powerpoint'].includes(slide.type);
+    }
+
+    function persistedSlideReferences() {
       const ids = new Set(state.photos.filter(photo => photo.retained).map(photo => photo.id));
       // Stored playlists reference IndexedDB instead of storing a second copy of each image.
-      return slide => slide.type === 'video' ? null : slide.type !== 'photo' ? slide
+      return slide => isSessionMedia(slide) ? null : slide.type !== 'photo' ? slide
         : ids.has(slide.id) ? { type: 'photo', id: slide.id } : null;
     }
 
@@ -469,7 +468,7 @@ const ProjectorModel = (() => {
     }
 
     function keepAvailableSlide(slide) {
-      return slide.type === 'youtube' && !/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(slide.url)
+      return isSessionMedia(slide) || (slide.type === 'youtube' && !/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(slide.url))
         ? null : slide;
     }
 
@@ -500,8 +499,8 @@ const ProjectorModel = (() => {
         state.live = mapLive(storedLive, restore);
 
         const inlinePhoto = slide => slide.type === 'photo' && slide.dataUrl;
-        if (storedQueue.some(item => item.slides.some(inlinePhoto))) saveServiceQueue();
-        if (storedLive.slides.some(inlinePhoto)) saveLiveState();
+        if (storedQueue.some(item => item.slides.some(slide => inlinePhoto(slide) || isSessionMedia(slide)))) saveServiceQueue();
+        if (storedLive.slides.some(slide => inlinePhoto(slide) || isSessionMedia(slide))) saveLiveState();
       }
       let changedQueue = false;
       state.serviceQueue = mapProgram(state.serviceQueue, keepAvailableSlide).map(item => {
@@ -566,7 +565,7 @@ const ProjectorModel = (() => {
     }
 
     function saveServiceQueue() {
-      safeStorageSet('iasd_service_queue', mapProgram(state.serviceQueue, photoReferences()));
+      safeStorageSet('iasd_service_queue', mapProgram(state.serviceQueue, persistedSlideReferences()));
     }
 
     async function saveBible(version, verses) {
@@ -575,7 +574,7 @@ const ProjectorModel = (() => {
     }
 
     function saveLiveState() {
-      safeStorageSet('iasd_live_state', mapLive(state.live, photoReferences()));
+      safeStorageSet('iasd_live_state', mapLive(state.live, persistedSlideReferences()));
     }
 
     function setTargetScreen(screen) {

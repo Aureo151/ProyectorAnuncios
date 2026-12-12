@@ -1,0 +1,32 @@
+.projection-landscape--biblia-abierta,
+.projection-landscape--templo,
+.projection-landscape--alabanza,
+.projection-landscape--oracion,
+.projection-landscape--comunion,
+.projection-landscape--servicio {
+  --landscape-position: 70%;
+}
+
+.projection-landscape--biblia-abierta {
+  --landscape-photo: url("../assets/fondos/biblia-abierta.jpg");
+}
+
+.projection-landscape--templo {
+  --landscape-photo: url("../assets/fondos/templo.jpg");
+}
+
+.projection-landscape--alabanza {
+  --landscape-photo: url("../assets/fondos/alabanza.jpg");
+}
+
+.projection-landscape--oracion {
+  --landscape-photo: url("../assets/fondos/oracion.jpg");
+}
+
+.projection-landscape--comunion {
+  --landscape-photo: url("../assets/fondos/comunion.jpg");
+}
+
+.projection-landscape--servicio {
+  --landscape-photo: url("../assets/fondos/servicio.jpg");
+}

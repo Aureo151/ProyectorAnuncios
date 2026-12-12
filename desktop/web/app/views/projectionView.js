@@ -14,11 +14,14 @@ const ProjectorProjectionView = (() => {
       slate: 'bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800'
     };
 
-    const landscapeIds = new Set(['atitlan', 'acatenango', 'semuc-champey']);
+    const backgroundIds = new Set([
+      'atitlan', 'acatenango', 'semuc-champey',
+      'biblia-abierta', 'templo', 'alabanza', 'oracion', 'comunion', 'servicio'
+    ]);
     const welcomeLogo = 'assets/pantalla-inicial.jpg';
 
-    function landscapeClass(live) {
-      return landscapeIds.has(live.background) ? `projection-landscape projection-landscape--${live.background}` : '';
+    function landscapeClass(background) {
+      return backgroundIds.has(background) ? `projection-landscape projection-landscape--${background}` : '';
     }
 
     function churchLogo(image, classes) {
@@ -56,7 +59,7 @@ const ProjectorProjectionView = (() => {
         </div>`).join('');
       const dense = slide.rows.length > 3 || slide.rows.some(({ value }) => value.length > 65);
       const font = live.fontSize === 'lg' ? 'lg' : live.fontSize === 'sm' ? 'sm' : 'md';
-      const landscape = landscapeClass(live);
+      const landscape = landscapeClass(live.background);
       return `
         <div class="schedule-slide ${landscape || THEMES.navy} fade-enter ${isMini ? 'schedule-slide-mini' : ''} ${tickerHTML ? 'schedule-slide-ticker' : ''} ${dense ? 'schedule-slide-dense' : ''} schedule-slide-${font}">
           <div class="schedule-slide-content">
@@ -76,7 +79,7 @@ const ProjectorProjectionView = (() => {
         return `<div class="w-full h-full bg-black"></div>`;
       }
       const tickerHTML = buildTickerHTML(liveObj, isMini);
-      const landscape = landscapeClass(liveObj);
+      const landscape = landscapeClass(liveObj.background);
       const current = liveObj.slides[liveObj.slideIndex];
       const standby = liveObj.mode === 'standby' ||
         (!isMini && liveObj.mode === 'slide' && current?.type === 'youtube');
@@ -115,9 +118,16 @@ const ProjectorProjectionView = (() => {
 
       if (current.type === 'schedule') return buildScheduleHTML(current, liveObj, isMini, tickerHTML);
 
-      if (current.type === 'video' || current.type === 'youtube') {
+      if (current.type === 'presentation' && current.url?.startsWith('file:///')) {
+        return `<div class="relative flex h-full w-full items-center justify-center bg-black">
+          <img src="${escapeHtml(current.url)}" alt="${escapeHtml(current.title)}" class="h-full w-full object-contain">
+          ${tickerHTML}
+        </div>`;
+      }
+
+      if (current.type === 'video' || current.type === 'youtube' || current.type === 'powerpoint') {
         return `<div class="w-full h-full flex items-center justify-center bg-black p-4 text-center font-semibold text-white">
-          ${escapeHtml(current.title || 'Video MP4')}
+          ${escapeHtml(current.title || 'Video')}
         </div>`;
       }
 
@@ -130,6 +140,7 @@ const ProjectorProjectionView = (() => {
       }
 
       if (current.type === 'bible') {
+        const bibleBackground = landscapeClass('biblia-abierta');
         const len = (current.text || '').length;
         const scale = liveObj.fontSize === 'sm' ? 0.85 : (liveObj.fontSize === 'lg' ? 1.18 : 1.0);
         const baseVw = len < 100 ? 4.8 : (len < 190 ? 3.9 : 3.2);
@@ -138,7 +149,7 @@ const ProjectorProjectionView = (() => {
         const miniTxt = { sm: 'text-[10px]', md: 'text-[11px]', lg: 'text-xs' }[liveObj.fontSize || 'md'];
         const hasTicker = !!(liveObj.ticker && liveObj.ticker.enabled && liveObj.ticker.text && liveObj.ticker.text.trim());
         return `
-          <div class="w-full h-full ${landscape || THEMES.navy} flex flex-col justify-between ${isMini ? 'p-4' : (hasTicker ? 'px-8 pt-6 pb-28 md:px-14 md:pt-8 md:pb-36' : 'p-8 md:p-14')} relative overflow-hidden fade-enter">
+          <div class="w-full h-full ${bibleBackground} flex flex-col justify-between ${isMini ? 'p-4' : (hasTicker ? 'px-8 pt-6 pb-28 md:px-14 md:pt-8 md:pb-36' : 'p-8 md:p-14')} relative overflow-hidden fade-enter">
             <div class="absolute inset-0 opacity-15 bg-[radial-gradient(ellipse_at_top_right,_#F59E0B_0%,_transparent_60%)]"></div>
             <div class="relative z-10 flex items-center justify-between">
               <span class="${isMini ? 'text-[8px] px-1.5 py-0.5' : 'text-lg md:text-2xl px-5 py-1.5'} rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold tracking-wide">
@@ -146,7 +157,7 @@ const ProjectorProjectionView = (() => {
               </span>
               <div class="flex items-center gap-2">
               ${liveObj.slides.length > 1 ? `<span class="${isMini ? 'text-[8px]' : 'text-lg md:text-2xl font-semibold'} text-slate-300/90">${liveObj.slideIndex + 1} / ${liveObj.slides.length}</span>` : ''}
-                ${landscape ? landscapeLogo(isMini) : ''}
+                ${landscapeLogo(isMini)}
               </div>
             </div>
             <div class="relative z-10 my-auto flex items-center justify-center text-center px-2">
@@ -239,7 +250,7 @@ const ProjectorProjectionView = (() => {
           window.desktopProjection.reportVideoError();
           const status = document.createElement('p');
           status.className = 'text-white text-xl p-8';
-          status.textContent = 'No se pudo reproducir el MP4.';
+          status.textContent = 'No se pudo reproducir el video.';
           stage.replaceChildren(status);
         }, { once: true });
         stage.dataset.video = key;

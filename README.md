@@ -2,11 +2,13 @@
 
 ## Instalar la app de Windows
 
-[Descargar el instalador 1.0.4 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.0.4/Proyector-Anuncios-Windows-x64-1.0.4.msi). Abre el archivo descargado para instalar o actualizar la app.
+[Descargar el instalador 1.1.0 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.0/Proyector-Anuncios-Windows-x64-1.1.0.msi). Abre el archivo descargado para instalar o actualizar la app.
 
 A partir de la versión 1.0.2 puedes usar **Buscar actualizaciones** desde el panel.
 
 El código de la app de Windows está en la rama **desktop**. Consulta la [guía de compilación y colaboración](desktop/README.md).
+
+En la app de Windows, la 1.1.0 incorpora presentaciones PDF y PowerPoint, pistas y listas de música, más formatos de video local, selecciones de versículos para el Programa del sábado y fondos de culto.
 
 ## Cómo abrir la versión web
 
@@ -50,7 +52,9 @@ Si el Excel usa solo números de día, incluye una columna **Día**, encabezados
 
 ## Fondos de proyección
 
-Usa **Fondo de proyección** en el panel para elegir Clásico, Lago de Atitlán, Amanecer desde el Acatenango o Semuc Champey. La selección se guarda en el navegador. Los paisajes incluyen el logo adventista en blanco y se usan en la bienvenida, los anuncios de texto, la Biblia y el itinerario.
+Usa **Fondo de proyección** en el panel para elegir Clásico, Lago de Atitlán, Amanecer desde el Acatenango o Semuc Champey. La selección se guarda en el navegador. Los paisajes incluyen el logo adventista en blanco y se usan en la bienvenida, los anuncios de texto, la Biblia y el itinerario de la versión web.
+
+En Windows también están disponibles **Biblia abierta**, **Templo**, **Alabanza**, **Oración**, **Santa Cena** y **Servicio comunitario**. Al proyectar versículos, se aplica el fondo de Biblia automáticamente.
 
 - Lago de Atitlán, The World Factbook, dominio público. [Foto original](https://commons.wikimedia.org/wiki/File:Lake_Atitlan_at_sunrise.jpg)
 - Amanecer desde el Acatenango, Bex Walton, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). La foto se encuadra y oscurece al proyectar. [Foto original](https://commons.wikimedia.org/wiki/File:Sunrise_over_the_clouds_on_Acatenango.jpg)

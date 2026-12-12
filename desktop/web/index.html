@@ -28,6 +28,7 @@
     };
   </script>
   <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/desktop-backgrounds.css" />
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-amber-500/30">
 
@@ -68,23 +69,29 @@
         <nav class="flex flex-wrap items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800" aria-label="Secciones">
           <button type="button" data-tab="service" aria-current="true" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition flex items-center gap-1.5">
             <i data-lucide="list-ordered" class="w-4 h-4"></i>
-            <span>Programa del sábado</span>
+            <span>Programa</span>
             <span id="queueCountBadge" class="ml-0.5 px-1.5 py-0.2 text-[10px] rounded-full bg-slate-800 text-amber-300">0</span>
           </button>
           <button type="button" data-tab="announcements" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 transition flex items-center gap-1.5">
             <i data-lucide="megaphone" class="w-4 h-4"></i>
             <span>Anuncios y Fotos</span>
           </button>
+          <button type="button" data-tab="videos" class="tab-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white sm:text-sm">
+            <i data-lucide="video" class="w-4 h-4"></i> Videos
+          </button>
           <button type="button" data-tab="bible" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition flex items-center gap-1.5">
             <i data-lucide="book-open" class="w-4 h-4"></i>
             <span>Biblia</span>
+          </button>
+          <button type="button" data-tab="presentations" class="tab-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white sm:text-sm">
+            <i data-lucide="presentation" class="w-4 h-4"></i> Presentaciones
           </button>
           <button type="button" data-tab="schedule" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition flex items-center gap-1.5">
             <i data-lucide="calendar-days" class="w-4 h-4"></i>
             <span>Itinerario</span>
           </button>
-          <button type="button" data-tab="videos" class="tab-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white sm:text-sm">
-            <i data-lucide="video" class="w-4 h-4"></i> Videos
+          <button type="button" data-tab="music" class="tab-btn flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white sm:text-sm">
+            <i data-lucide="music" class="w-4 h-4"></i> Música
           </button>
         </nav>
 
@@ -293,12 +300,18 @@
 
           <!-- Resultados Bíblicos -->
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <h3 id="bibleResultsTitle" class="text-sm font-semibold text-white">Pasajes listos para proyectar</h3>
-              <button id="btnProjectSelectedRange" type="button" class="hidden px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition flex items-center gap-1.5">
-                <i data-lucide="cast" class="w-3.5 h-3.5"></i>
-                <span>Proyectar Selección</span>
-              </button>
+              <div id="bibleSelectionActions" class="hidden flex flex-wrap items-center gap-2">
+                <button id="btnProjectSelectedRange" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                  <i data-lucide="cast" class="w-3.5 h-3.5"></i>
+                  <span>Proyectar selección</span>
+                </button>
+                <button id="btnQueueSelectedRange" type="button" class="px-3 py-1.5 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                  <i data-lucide="list-plus" class="w-3.5 h-3.5"></i>
+                  <span>Añadir selección al programa</span>
+                </button>
+              </div>
             </div>
             <div id="bibleResultsList" class="space-y-2 max-h-[460px] overflow-y-auto scrollbar-thin pr-1"></div>
           </div>
@@ -355,6 +368,84 @@
             </form>
           </section>
         </div>
+        <div id="tab-presentations" class="tab-panel hidden">
+          <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5" aria-labelledby="presentationsTitle">
+            <h2 id="presentationsTitle" class="text-base font-semibold text-white">Presentaciones</h2>
+            <p class="mt-2 text-sm text-slate-400">Elige un PDF o PowerPoint. Los archivos PPTX se proyectan en pantalla 2 con sus animaciones, transiciones y videos.</p>
+            <p class="mt-1 text-xs text-slate-400">Las presentaciones y sus entradas en el programa duran solo esta sesión.</p>
+            <p id="localPresentationName" class="mt-2 break-words text-sm text-slate-300" role="status">Ninguna presentación seleccionada.</p>
+            <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
+              <button id="choosePresentation" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50">Elegir presentación</button>
+              <button id="projectPresentation" type="button" class="rounded-lg bg-amber-600 px-3 py-2 text-white hover:bg-amber-500 disabled:opacity-50" disabled>Proyectar</button>
+              <button id="queuePresentation" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Añadir al programa</button>
+            </div>
+          </section>
+        </div>
+        <div id="tab-music" class="tab-panel hidden">
+          <section class="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5" aria-labelledby="musicTitle">
+            <h2 id="musicTitle" class="text-base font-semibold text-white">Música</h2>
+            <fieldset id="musicLibrary" class="min-w-0 space-y-4 text-sm" disabled>
+              <div class="flex flex-wrap gap-2" role="group" aria-label="Biblioteca de música">
+                <button id="showMusicTracks" type="button" aria-controls="musicTracksPanel" aria-pressed="true" class="rounded-lg border border-slate-600 px-3 py-2 font-semibold text-slate-200 hover:bg-slate-800 aria-pressed:bg-amber-600 aria-pressed:text-white">Pistas</button>
+                <button id="showMusicLists" type="button" aria-controls="musicListsPanel" aria-pressed="false" class="rounded-lg border border-slate-600 px-3 py-2 font-semibold text-slate-200 hover:bg-slate-800 aria-pressed:bg-amber-600 aria-pressed:text-white">Listas de reproducción</button>
+              </div>
+              <div id="musicTracksPanel" class="space-y-3">
+                <input id="musicFiles" type="file" class="hidden" accept=".mp3,.wav,.m4a,.ogg,.opus,.flac" multiple>
+                <button id="chooseMusic" type="button" class="rounded-lg bg-slate-800 px-3 py-2 font-semibold text-white hover:bg-slate-700">Cargar pistas</button>
+                <label for="musicTracks" class="block text-xs font-semibold text-slate-300">Pistas disponibles</label>
+                <select id="musicTracks" size="5" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-white"></select>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button id="playMusicTrack" type="button" class="rounded-lg bg-amber-600 px-3 py-2 font-semibold text-white hover:bg-amber-500 disabled:opacity-50">Reproducir pista</button>
+                  <select id="musicTrackRetention" aria-label="Conservación de la pista" class="rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-white disabled:opacity-50">
+                    <option value="session">Solo esta sesión</option>
+                    <option value="keep">Conservar</option>
+                  </select>
+                  <button id="removeMusicTrack" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50">Quitar pista</button>
+                </div>
+                <p id="musicTrackRetentionNote" class="hidden text-xs text-slate-400">Esta pista también se guarda como parte de una lista conservada.</p>
+              </div>
+              <div id="musicListsPanel" class="hidden space-y-3">
+                <form id="createMusicList" class="flex flex-wrap items-center gap-2">
+                  <input id="musicListName" aria-label="Nombre de la nueva lista" placeholder="Nombre de la nueva lista" required maxlength="80" class="min-w-40 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white">
+                  <button type="submit" class="rounded-lg bg-slate-800 px-3 py-2 font-semibold text-white hover:bg-slate-700">Crear lista</button>
+                </form>
+                <div id="musicListEditor" class="hidden space-y-3">
+                  <label for="musicLists" class="block text-xs font-semibold text-slate-300">Lista seleccionada</label>
+                  <select id="musicLists" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-white"></select>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <select id="musicListRetention" aria-label="Conservación de la lista" class="rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-white">
+                      <option value="session">Solo esta sesión</option>
+                      <option value="keep">Conservar</option>
+                    </select>
+                    <button id="deleteMusicList" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700">Quitar lista</button>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <select id="musicToAdd" aria-label="Pista para agregar" class="min-w-40 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white disabled:opacity-50"></select>
+                    <button id="addMusicToList" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50">Agregar pista</button>
+                    <button id="loadMusicIntoList" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700">Cargar a la lista</button>
+                  </div>
+                  <label for="musicListTracks" class="block text-xs font-semibold text-slate-300">Orden de reproducción</label>
+                  <select id="musicListTracks" size="5" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-white"></select>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button id="playMusicList" type="button" class="rounded-lg bg-amber-600 px-3 py-2 font-semibold text-white hover:bg-amber-500 disabled:opacity-50">Reproducir lista</button>
+                    <button id="moveMusicUp" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50">Subir</button>
+                    <button id="moveMusicDown" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50">Bajar</button>
+                    <button id="removeMusicFromList" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50">Quitar de la lista</button>
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+            <div class="space-y-2 border-t border-slate-800 pt-3">
+              <p id="localMusicName" class="break-words text-sm text-slate-300" role="status">Ninguna pista en reproducción.</p>
+              <audio id="localMusicPlayer" controls class="hidden w-full" aria-label="Reproductor de música"></audio>
+              <div class="flex flex-wrap gap-2 text-xs font-semibold">
+                <button id="previousMusic" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Anterior</button>
+                <button id="nextMusic" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Siguiente</button>
+                <button id="stopMusic" type="button" class="rounded-lg bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Detener</button>
+              </div>
+            </div>
+          </section>
+        </div>
         <div id="tab-videos" class="tab-panel hidden space-y-4">
           <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5" aria-labelledby="youtubeTitle">
             <h2 id="youtubeTitle" class="text-base font-semibold text-white">YouTube</h2>
@@ -368,10 +459,11 @@
             </form>
           </section>
           <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5" aria-labelledby="mp4Title">
-            <h2 id="mp4Title" class="text-base font-semibold text-white">Video MP4 local</h2>
+            <h2 id="mp4Title" class="text-base font-semibold text-white">Video local</h2>
+            <p class="mt-2 text-xs text-slate-400">MP4, M4V, MOV y WebM. La compatibilidad depende de la codificación del video.</p>
             <p id="localVideoName" class="mt-2 break-words text-sm text-slate-300">Ningún video seleccionado.</p>
             <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
-              <button id="chooseLocalVideo" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700">Elegir MP4</button>
+              <button id="chooseLocalVideo" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700">Elegir video</button>
               <button id="projectLocalVideo" type="button" class="rounded-lg bg-amber-600 px-3 py-2 text-white hover:bg-amber-500 disabled:opacity-50" disabled>Proyectar</button>
               <button id="queueLocalVideo" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Añadir al programa</button>
               <button id="toggleLocalVideo" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Pausar o reanudar</button>
@@ -461,9 +553,19 @@
                 <span class="text-slate-400">Fondo de proyección</span>
                 <select id="projectionBackgroundSelect" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-200 focus:outline-none focus:border-amber-500">
                   <option value="">Clásico</option>
-                  <option value="atitlan">Lago de Atitlán</option>
-                  <option value="acatenango">Amanecer desde el Acatenango</option>
-                  <option value="semuc-champey">Semuc Champey</option>
+                  <optgroup label="Culto">
+                    <option value="biblia-abierta">Biblia abierta</option>
+                    <option value="templo">Templo</option>
+                    <option value="alabanza">Alabanza</option>
+                    <option value="oracion">Oración</option>
+                    <option value="comunion">Santa Cena</option>
+                    <option value="servicio">Servicio comunitario</option>
+                  </optgroup>
+                  <optgroup label="Paisajes de Guatemala">
+                    <option value="atitlan">Lago de Atitlán</option>
+                    <option value="acatenango">Amanecer desde el Acatenango</option>
+                    <option value="semuc-champey">Semuc Champey</option>
+                  </optgroup>
                 </select>
               </label>
 
@@ -496,7 +598,7 @@
               <!-- Atajos de teclado -->
               <div class="text-[11px] text-slate-400 bg-slate-950/50 rounded-xl p-2.5 space-y-1 border border-slate-800/80">
                 <p class="font-semibold text-slate-300">Atajos rápidos:</p>
-                <p><kbd class="px-1 bg-slate-800 rounded text-slate-200">←</kbd> <kbd class="px-1 bg-slate-800 rounded text-slate-200">→</kbd> Cambiar diapositiva · <kbd class="px-1 bg-slate-800 rounded text-slate-200">F9</kbd> Negro · <kbd class="px-1 bg-slate-800 rounded text-slate-200">F10</kbd> Bienvenidos · <kbd class="px-1 bg-slate-800 rounded text-slate-200">F11</kbd> Limpiar</p>
+                <p>← / → o Re Pág / Av Pág para cambiar de diapositiva · F9 Negro · F10 Bienvenidos · F11 Limpiar.</p>
               </div>
             </div>
           </details>
@@ -527,6 +629,8 @@
   <script src="app/models/scheduleModel.js"></script>
   <script src="app/views/scheduleView.js"></script>
   <script src="app/controllers/scheduleController.js"></script>
+  <script src="app/models/musicModel.js"></script>
+  <script src="app/controllers/musicController.js"></script>
   <script src="app/controllers/projectorController.js"></script>
 </body>
 </html>
