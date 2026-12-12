@@ -35,7 +35,7 @@
       onPowerPointChanged: callback => listen('DESKTOP_POWERPOINT', callback),
       toggleVideo: () => send('toggle-mp4'),
       onVideoToggle: callback => listen('DESKTOP_TOGGLE_MP4', callback),
-      startBrave: (url, inProgram = false) => send('start-brave', { url, inProgram }),
+      startBrave: (url, inProgram, options) => send('start-brave', { url, inProgram, ...options }),
       queueYouTube: url => send('queue-youtube', { url }),
       onYouTubeQueued: callback => listen('DESKTOP_YOUTUBE_QUEUED', data => callback(data.slide)),
       stopBraveAndProject: payload => send('stop-brave-and-project', { payload }),

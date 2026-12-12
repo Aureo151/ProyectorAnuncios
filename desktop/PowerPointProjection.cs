@@ -55,6 +55,7 @@ internal sealed class PowerPointProjection : IDisposable
             var existingWindows = SlideShowWindows();
             slideShow = settings.Run();
             view = slideShow!.View;
+            view.AcceleratorsEnabled = -1; // msoTrue.
             window = SlideShowWindows().Except(existingWindows).SingleOrDefault();
             // PowerPoint chooses its own monitor. Place its slide-show window on the app's output.
             if (window == IntPtr.Zero || !SetWindowPos(window, new IntPtr(-1),
@@ -73,6 +74,11 @@ internal sealed class PowerPointProjection : IDisposable
         if (HasEnded || view is null) return;
         if (direction < 0) view.Previous();
         else view.Next();
+    }
+
+    internal void Focus()
+    {
+        if (!HasEnded) SetForegroundWindow(window);
     }
 
     public void Dispose()
@@ -149,4 +155,8 @@ internal sealed class PowerPointProjection : IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr window);
 }

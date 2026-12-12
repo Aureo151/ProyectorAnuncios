@@ -197,6 +197,7 @@ const ProjectorModel = (() => {
       currentBibleResults: [],
       selectedVerses: new Set(),
       targetScreen: safeStorageGet('iasd_target_screen', 'secondary'),
+      youtubeOptions: safeStorageGet('iasd_youtube_options', { fullscreen: true, aggressiveBlocking: true }),
       live: safeStorageGet('iasd_live_state', {
         mode: 'standby', // 'standby' | 'blackout' | 'clear' | 'slide'
         slides: [],
@@ -587,9 +588,14 @@ const ProjectorModel = (() => {
       safeStorageSet('iasd_church_name', name);
     }
 
+    function setYouTubeOptions(options) {
+      state.youtubeOptions = options;
+      safeStorageSet('iasd_youtube_options', options);
+    }
+
     return {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
-      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName
+      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName, setYouTubeOptions
     };
 })();

@@ -2,13 +2,13 @@
 
 ## Instalar la app de Windows
 
-[Descargar el instalador 1.1.0 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.0/Proyector-Anuncios-Windows-x64-1.1.0.msi). Abre el archivo descargado para instalar o actualizar la app.
+[Descargar el instalador 1.1.1 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.1/Proyector-Anuncios-Windows-x64-1.1.1.msi). Abre el archivo descargado para instalar o actualizar la app.
 
 A partir de la versión 1.0.2 puedes usar **Buscar actualizaciones** desde el panel.
 
 El código de la app de Windows está en la rama **desktop**. Consulta la [guía de compilación y colaboración](desktop/README.md).
 
-En la app de Windows, la 1.1.0 incorpora presentaciones PDF y PowerPoint, pistas y listas de música, más formatos de video local, selecciones de versículos para el Programa del sábado y fondos de culto.
+En la app de Windows, la 1.1.1 mejora el ajuste de fotos horizontales y el control de presentaciones con puntero. Agrega **Vista previa** en pantalla 1 y opciones de pantalla completa y bloqueo de anuncios para YouTube.
 
 ## Cómo abrir la versión web
 

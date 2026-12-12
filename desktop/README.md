@@ -2,7 +2,7 @@
 
 El proyecto de escritorio está en esta carpeta. Requiere Windows, el SDK de .NET 10 y Microsoft Edge WebView2 Runtime.
 
-[Descargar el instalador 1.1.0 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.0/Proyector-Anuncios-Windows-x64-1.1.0.msi)
+[Descargar el instalador 1.1.1 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.1/Proyector-Anuncios-Windows-x64-1.1.1.msi)
 
 Desde la raíz del repositorio, abre PowerShell y ejecuta:
 
@@ -19,7 +19,7 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 Instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.1.0
+    .\desktop\installer\Build-Installer.ps1 -Version 1.1.1
 
 El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
 
@@ -37,9 +37,11 @@ Desde **Buscar actualizaciones**, la app consulta las publicaciones de GitHub co
 6. En **Videos**, elige un MP4, M4V, MOV o WebM. La reproducción depende de los códecs del archivo. Puedes proyectarlo, pausarlo o añadirlo al programa de esa sesión.
 7. En **Biblia**, marca los versículos que quieres leer y pulsa **Añadir selección al programa**. El fondo de Biblia se aplica al mostrar versículos. Para otras diapositivas, los fondos de culto y los paisajes están en **Fondo de proyección**.
 
-Las flechas izquierda y derecha y las teclas Re Pág y Av Pág cambian de diapositiva. Esto permite usar presentadores que envían esas teclas.
+En **Vista previa** puedes revisar contenido en grande en pantalla 1. Usa las flechas para recorrerlo y Esc para volver al panel. Las fotos horizontales aprovechan el espacio disponible sobre la cintilla sin recortes.
 
-La app usa un perfil local independiente de Brave. Importa desde el panel el Excel y los datos bíblicos que quieras usar.
+Las flechas izquierda y derecha y las teclas Re Pág y Av Pág cambian de diapositiva. PowerPoint recibe las teclas al comenzar la presentación en pantalla 2. Los PDF también se pueden avanzar con Espacio.
+
+En **Videos → YouTube**, la pantalla completa automática en pantalla 2 y el bloqueo agresivo de anuncios solo para YouTube vienen activados. La app guarda estas opciones en la computadora y usa un perfil independiente de Brave. Importa desde el panel el Excel y los datos bíblicos que quieras usar.
 
 ## Colaborar
 

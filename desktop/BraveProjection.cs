@@ -9,12 +9,19 @@ namespace ProyectorEscritorio;
 internal sealed class BraveProjection : IDisposable
 {
     private readonly Process browser;
+    private readonly FileStream profileLock;
+    private readonly bool fullscreen;
     private readonly CancellationTokenSource cancellation = new();
     internal IntPtr Window { get; private set; }
     internal bool VideoFullscreen { get; private set; }
     internal bool HasExited => browser.HasExited;
 
-    private BraveProjection(Process browser) => this.browser = browser;
+    private BraveProjection(Process browser, FileStream profileLock, bool fullscreen)
+    {
+        this.browser = browser;
+        this.profileLock = profileLock;
+        this.fullscreen = fullscreen;
+    }
 
     internal static Uri YouTubeUrl(string input)
     {
@@ -39,7 +46,7 @@ internal sealed class BraveProjection : IDisposable
         return new Uri("https://www.youtube.com/watch?v=" + id);
     }
 
-    internal static BraveProjection Start(Uri video, string profile, Rectangle bounds)
+    internal static BraveProjection Start(Uri video, string profile, Rectangle bounds, bool fullscreen = true, bool aggressiveBlocking = true)
     {
         var browserPath = new[]
         {
@@ -51,18 +58,42 @@ internal sealed class BraveProjection : IDisposable
             .FirstOrDefault(File.Exists)
             ?? throw new InvalidOperationException("Instala Brave en esta computadora para proyectar YouTube.");
 
+        Directory.CreateDirectory(profile);
+        FileStream profileLock;
+        try { profileLock = new FileStream(Path.Combine(profile, "projection.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException error) { throw new InvalidOperationException("Cierra la proyección de YouTube que está abierta e inténtalo de nuevo.", error); }
+
+        try
+        {
+            BraveYouTubePreferences.SetAdBlocking(profile, aggressiveBlocking);
+            var start = CreateStartInfo(browserPath, video, profile, bounds, fullscreen);
+            var browser = Process.Start(start) ?? throw new InvalidOperationException("No se pudo abrir Brave.");
+            return new BraveProjection(browser, profileLock, fullscreen);
+        }
+        catch
+        {
+            profileLock.Dispose();
+            throw;
+        }
+    }
+
+    internal static ProcessStartInfo CreateStartInfo(string browserPath, Uri video, string profile, Rectangle bounds, bool fullscreen)
+    {
         var start = new ProcessStartInfo(browserPath);
         start.ArgumentList.Add("--user-data-dir=" + profile);
         start.ArgumentList.Add("--no-first-run");
         start.ArgumentList.Add("--no-default-browser-check");
         start.ArgumentList.Add("--disable-session-crashed-bubble");
-        start.ArgumentList.Add("--kiosk");
-        start.ArgumentList.Add("--force-renderer-accessibility");
+        if (fullscreen)
+        {
+            start.ArgumentList.Add("--kiosk");
+            start.ArgumentList.Add("--force-renderer-accessibility");
+        }
         start.ArgumentList.Add("--autoplay-policy=no-user-gesture-required");
         start.ArgumentList.Add(FormattableString.Invariant($"--window-position={bounds.X},{bounds.Y}"));
         start.ArgumentList.Add(FormattableString.Invariant($"--window-size={bounds.Width},{bounds.Height}"));
         start.ArgumentList.Add("--app=" + video.AbsoluteUri);
-        return new BraveProjection(Process.Start(start) ?? throw new InvalidOperationException("No se pudo abrir Brave."));
+        return start;
     }
 
     internal async Task<bool> PresentAsync(Rectangle bounds)
@@ -82,6 +113,7 @@ internal sealed class BraveProjection : IDisposable
             !SetWindowPos(Window, new IntPtr(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010 | 0x0040))
             throw new InvalidOperationException("No se pudo colocar Brave en Pantalla 2.");
 
+        if (!fullscreen) return true;
         IntPtr handle = Window;
         VideoFullscreen = await Task.Run(() => EnterVideoFullscreenAsync(handle, token), token);
         return VideoFullscreen;
@@ -89,7 +121,7 @@ internal sealed class BraveProjection : IDisposable
 
     private static async Task<bool> EnterVideoFullscreenAsync(IntPtr window, CancellationToken token)
     {
-        await Task.Delay(3500, token);
+        await Task.Delay(500, token);
         var deadline = DateTime.UtcNow.AddSeconds(18);
         DateTime nextAction = DateTime.MinValue;
         var buttons = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
@@ -151,6 +183,7 @@ internal sealed class BraveProjection : IDisposable
         finally
         {
             browser.Dispose();
+            profileLock.Dispose();
             cancellation.Dispose();
         }
     }

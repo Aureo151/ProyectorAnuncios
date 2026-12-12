@@ -166,7 +166,9 @@ internal sealed class DesktopWindow : Form
                 break;
             case "start-brave" when message.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String:
                 await OpenBraveAsync(url.GetString() ?? "",
-                    message.TryGetProperty("inProgram", out var inProgram) && inProgram.ValueKind == JsonValueKind.True);
+                    message.TryGetProperty("inProgram", out var inProgram) && inProgram.ValueKind == JsonValueKind.True,
+                    !message.TryGetProperty("fullscreen", out var fullscreen) || fullscreen.ValueKind != JsonValueKind.False,
+                    !message.TryGetProperty("aggressiveBlocking", out var aggressive) || aggressive.ValueKind != JsonValueKind.False);
                 break;
             case "queue-youtube" when message.TryGetProperty("url", out var queuedUrl) && queuedUrl.ValueKind == JsonValueKind.String:
                 var video = BraveProjection.YouTubeUrl(queuedUrl.GetString() ?? "");
@@ -289,6 +291,7 @@ internal sealed class DesktopWindow : Form
                 Location = primary.WorkingArea.Location;
                 WindowState = state;
             }
+            powerPoint.Focus();
             powerPointMonitor.Start();
             Send(panel, new { type = "DESKTOP_POWERPOINT", active = true });
         }
@@ -372,17 +375,18 @@ internal sealed class DesktopWindow : Form
         }
     }
 
-    private async Task OpenBraveAsync(string input, bool inProgram)
+    private async Task OpenBraveAsync(string input, bool inProgram, bool fullscreen, bool aggressiveBlocking)
     {
         var video = BraveProjection.YouTubeUrl(input);
         Screen target = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary)
             ?? throw new InvalidOperationException("Windows no detecta Pantalla 2. Conéctala y usa el modo Extender.");
         StopPowerPoint();
         StopBrave(restoreProjector: false);
+        Rectangle bounds = fullscreen ? target.Bounds : target.WorkingArea;
         BraveProjection session;
         try
         {
-            session = BraveProjection.Start(video, Path.Combine(dataFolder, "BraveYouTube"), target.Bounds);
+            session = BraveProjection.Start(video, Path.Combine(dataFolder, "BraveYouTube"), bounds, fullscreen, aggressiveBlocking);
         }
         catch
         {
@@ -395,7 +399,7 @@ internal sealed class DesktopWindow : Form
         braveMonitor.Start();
         try
         {
-            if (!await session.PresentAsync(target.Bounds) && brave == session)
+            if (!await session.PresentAsync(bounds) && brave == session)
                 SendNotice("Brave está en Pantalla 2. Si YouTube muestra un aviso, ciérralo y usa el botón de pantalla completa del video.");
         }
         catch (OperationCanceledException) { }

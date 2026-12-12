@@ -46,7 +46,7 @@ const ProjectorProjectionView = (() => {
       const tickerFontStyle = isMini ? '' : 'font-size: clamp(2.4rem, 4.2vw, 5.2rem); line-height: 1.15;';
       const dur = t.speed || '18s';
       return `
-        <div class="absolute bottom-0 inset-x-0 z-30 overflow-hidden ${cls} ${pad} font-extrabold tracking-wide shadow-2xl">
+        <div class="projection-ticker absolute bottom-0 inset-x-0 z-30 overflow-hidden ${cls} ${pad} font-extrabold tracking-wide shadow-2xl">
           <div class="ticker-track drop-shadow-lg" style="--ticker-dur: ${dur}; ${tickerFontStyle}">${escapeHtml(t.text)}</div>
         </div>`;
     }
@@ -74,7 +74,7 @@ const ProjectorProjectionView = (() => {
         </div>`;
     }
 
-    function buildSlideHTML(liveObj, churchName, isMini = false) {
+    function buildSlideHTML(liveObj, churchName, isMini = false, isPreview = false) {
       if (liveObj.mode === 'blackout') {
         return `<div class="w-full h-full bg-black"></div>`;
       }
@@ -82,7 +82,7 @@ const ProjectorProjectionView = (() => {
       const landscape = landscapeClass(liveObj.background);
       const current = liveObj.slides[liveObj.slideIndex];
       const standby = liveObj.mode === 'standby' ||
-        (!isMini && liveObj.mode === 'slide' && current?.type === 'youtube');
+        (!isMini && !isPreview && liveObj.mode === 'slide' && current?.type === 'youtube');
       if (standby && landscape) {
         return `
           <div class="projection-welcome ${landscape} ${isMini ? 'projection-welcome--mini' : ''}">
@@ -126,6 +126,12 @@ const ProjectorProjectionView = (() => {
       }
 
       if (current.type === 'video' || current.type === 'youtube' || current.type === 'powerpoint') {
+        if (isPreview && (current.type === 'youtube' || current.type === 'powerpoint')) {
+          return `<div class="w-full h-full flex flex-col items-center justify-center gap-2 bg-black p-4 text-center text-white">
+            <p class="text-2xl font-semibold">${escapeHtml(current.title)}</p>
+            <p class="text-sm text-slate-400">La reproducción se inicia al proyectar.</p>
+          </div>`;
+        }
         return `<div class="w-full h-full flex items-center justify-center bg-black p-4 text-center font-semibold text-white">
           ${escapeHtml(current.title || 'Video')}
         </div>`;
@@ -133,7 +139,7 @@ const ProjectorProjectionView = (() => {
 
       if (current.type === 'photo') {
         return `
-          <div class="w-full h-full bg-black flex items-center justify-center relative">
+          <div class="projection-photo w-full h-full bg-black flex items-center justify-center relative">
             <img src="${current.dataUrl}" alt="${escapeHtml(current.title)}" class="max-w-full max-h-full object-contain fade-enter" />
             ${tickerHTML}
           </div>`;
@@ -212,10 +218,23 @@ const ProjectorProjectionView = (() => {
       preview.innerHTML = buildSlideHTML({ mode: 'slide', slides: [slide], slideIndex: 0, fontSize: 'md' }, churchName, true);
     }
 
+    function fitLandscapePhoto(container) {
+      const photo = container.querySelector('.projection-photo > img');
+      if (!photo) return;
+      const fit = () => {
+        if (photo.naturalWidth > photo.naturalHeight) {
+          photo.parentElement.classList.add('projection-photo--landscape');
+        }
+      };
+      if (photo.complete) fit();
+      else photo.addEventListener('load', fit, { once: true });
+    }
+
     function renderLivePreview(live, churchName) {
       const mini = document.getElementById('liveMiniPreview');
       if (!mini) return;
       mini.innerHTML = buildSlideHTML(live, churchName, true);
+      fitLandscapePhoto(mini);
 
       const statusLabel = document.getElementById('liveStatusLabel');
       const labels = { blackout: 'Pantalla Negra', standby: 'Espera / Logo', clear: 'Solo Fondo', slide: 'En Vivo' };
@@ -233,21 +252,23 @@ const ProjectorProjectionView = (() => {
       next.title = isReading ? 'Versículo siguiente (→)' : 'Diapositiva siguiente (→)';
     }
 
-    function renderProjectorStage(live, churchName) {
-      const stage = document.getElementById('projectorStage');
+    function renderProjectorStage(live, churchName, previewStage) {
+      const stage = previewStage || document.getElementById('projectorStage');
       if (!stage) return;
       const current = live.slides[live.slideIndex];
       if (live.mode === 'slide' && current?.type === 'video' && current.url?.startsWith('file:///')) {
         const key = `${live.playbackRun}:${live.slideIndex}:${current.id}`;
         if (stage.dataset.video === key) return;
+        stage.querySelector('video')?.pause();
         const video = document.createElement('video');
         video.className = 'w-full h-full bg-black object-contain';
         video.controls = true;
-        video.autoplay = true;
+        video.autoplay = !previewStage;
+        video.muted = Boolean(previewStage);
         video.playsInline = true;
         video.src = current.url;
         video.addEventListener('error', () => {
-          window.desktopProjection.reportVideoError();
+          if (!previewStage) window.desktopProjection.reportVideoError();
           const status = document.createElement('p');
           status.className = 'text-white text-xl p-8';
           status.textContent = 'No se pudo reproducir el video.';
@@ -260,7 +281,8 @@ const ProjectorProjectionView = (() => {
       delete stage.dataset.video;
       const previousVideo = stage.querySelector('video');
       if (previousVideo) previousVideo.pause();
-      stage.innerHTML = buildSlideHTML(live, churchName, false);
+      stage.innerHTML = buildSlideHTML(live, churchName, false, Boolean(previewStage));
+      fitLandscapePhoto(stage);
     }
 
     function toggleStageVideo() {
