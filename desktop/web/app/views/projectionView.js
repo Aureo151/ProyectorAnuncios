@@ -118,6 +118,13 @@ const ProjectorProjectionView = (() => {
 
       if (current.type === 'schedule') return buildScheduleHTML(current, liveObj, isMini, tickerHTML);
 
+      if (current.type === 'hymn' && current.url?.startsWith('file:///')) {
+        return `<div class="projection-photo projection-photo--landscape w-full h-full bg-black flex items-center justify-center relative">
+          <img src="${escapeHtml(current.url)}" alt="${escapeHtml(current.title)}" class="max-w-full max-h-full object-contain" />
+          ${tickerHTML}
+        </div>`;
+      }
+
       if (current.type === 'presentation' && current.url?.startsWith('file:///')) {
         return `<div class="relative flex h-full w-full items-center justify-center bg-black">
           <img src="${escapeHtml(current.url)}" alt="${escapeHtml(current.title)}" class="h-full w-full object-contain">
@@ -256,6 +263,7 @@ const ProjectorProjectionView = (() => {
       const stage = previewStage || document.getElementById('projectorStage');
       if (!stage) return;
       const current = live.slides[live.slideIndex];
+      if (!previewStage) syncHymnAudio(live, current);
       if (live.mode === 'slide' && current?.type === 'video' && current.url?.startsWith('file:///')) {
         const key = `${live.playbackRun}:${live.slideIndex}:${current.id}`;
         if (stage.dataset.video === key) return;
@@ -283,6 +291,68 @@ const ProjectorProjectionView = (() => {
       if (previousVideo) previousVideo.pause();
       stage.innerHTML = buildSlideHTML(live, churchName, false, Boolean(previewStage));
       fitLandscapePhoto(stage);
+      if (!previewStage && live.mode === 'slide' && current?.type === 'hymn') {
+        stage.querySelector('img')?.addEventListener('error', window.desktopProjection.reportHymnError, { once: true });
+      }
+    }
+
+    let hymnPlayback;
+
+    function stopStageHymnAudio() {
+      const audio = document.getElementById('projectorHymnAudio');
+      if (!audio.hasAttribute('src')) return;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.ontimeupdate = null;
+      hymnPlayback = null;
+      audio.load();
+    }
+
+    function followHymnAudio(audio, playback) {
+      if (audio.seeking || playback.pending !== null) return;
+      const elapsed = audio.currentTime * 1000;
+      const cue = playback.cues.findLast(item => item.ms <= elapsed);
+      if (!cue || cue.index === playback.index) return;
+      playback.pending = cue.index;
+      window.dispatchEvent(new CustomEvent('hymn-audio-cue', {
+        detail: { id: playback.id, run: playback.run, seekRun: playback.seekRun, index: cue.index }
+      }));
+    }
+
+    function syncHymnAudio(live, slide) {
+      if (live.mode !== 'slide' || slide?.type !== 'hymn' || !slide.audioUrl?.startsWith('file:///')) {
+        stopStageHymnAudio();
+        return;
+      }
+      const audio = document.getElementById('projectorHymnAudio');
+      audio.muted = live.hymnMuted !== false;
+      const key = `${live.playbackRun}:${slide.id}`;
+      const seekRun = live.hymnSeekRun ?? 0;
+      if (hymnPlayback?.key === key) {
+        hymnPlayback.index = live.slideIndex;
+        if (hymnPlayback.pending === live.slideIndex) hymnPlayback.pending = null;
+        if (hymnPlayback.seekRun !== seekRun) {
+          hymnPlayback.seekRun = seekRun;
+          hymnPlayback.pending = null;
+          if (Number.isInteger(slide.cueMs)) audio.currentTime = slide.cueMs / 1000;
+        }
+        return;
+      }
+
+      const cues = [];
+      if (Number.isInteger(slide.cueMs)) {
+        live.slides.forEach((item, index) => {
+          if (item.id === slide.id && Number.isInteger(item.cueMs)) cues.push({ index, ms: item.cueMs });
+        });
+      }
+      const playback = { key, id: slide.id, run: live.playbackRun ?? 0, seekRun, index: live.slideIndex, cues, pending: null };
+      hymnPlayback = playback;
+      audio.ontimeupdate = cues.length ? () => followHymnAudio(audio, playback) : null;
+      audio.src = slide.audioUrl;
+      if (slide.cueMs > 0) audio.currentTime = slide.cueMs / 1000;
+      audio.play().catch(error => {
+        if (error.name !== 'AbortError') window.desktopProjection.reportHymnError();
+      });
     }
 
     function toggleStageVideo() {
@@ -292,5 +362,5 @@ const ProjectorProjectionView = (() => {
       else video.pause();
     }
 
-    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderProjectorStage, toggleStageVideo };
+    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderProjectorStage, stopStageHymnAudio, toggleStageVideo };
 })();

@@ -75,9 +75,10 @@
       if (!document.getElementById('projectorScreen').classList.contains('hidden')) {
         renderProjectorStage(state.live, state.churchName);
       }
-      const isVideo = state.live.mode === 'slide' && state.live.slides[state.live.slideIndex]?.type === 'video';
+      const slide = state.live.mode === 'slide' && state.live.slides[state.live.slideIndex];
+      const isVideo = slide?.type === 'video';
       document.getElementById('toggleLocalVideo').disabled = !isVideo;
-      if (isVideo) document.getElementById('localMusicPlayer').pause();
+      if (isVideo || slide?.type === 'hymn' && slide.audioUrl) document.getElementById('localMusicPlayer').pause();
     }
 
     function setProjectionMode(mode) {
@@ -111,6 +112,7 @@
     function exitLocalFullscreen() {
       document.getElementById('projectorScreen').classList.add('hidden');
       document.getElementById('exitFullscreenBtn').classList.add('hidden');
+      ProjectorProjectionView.stopStageHymnAudio();
       if (document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
       }
@@ -194,6 +196,8 @@
       } else {
         const index = live.slideIndex + direction;
         if (!live.slides[index]) return;
+        if (current?.type === 'hymn' && live.slides[index].id === current.id && Number.isInteger(live.slides[index].cueMs))
+          live.hymnSeekRun = (live.hymnSeekRun ?? 0) + 1;
         live.slideIndex = index;
       }
       presentCurrentSlide({ leavingYouTube: current?.type === 'youtube' });
@@ -202,6 +206,17 @@
     function updateProgram() {
       saveServiceQueue();
       renderServiceQueue(state.serviceQueue);
+    }
+
+    function applyHymnCue({ id, run, seekRun, index }) {
+      const live = state.live;
+      const current = live.slides[live.slideIndex];
+      const target = live.slides[index];
+      if (live.mode !== 'slide' || index === live.slideIndex || (live.playbackRun ?? 0) !== run ||
+          (live.hymnSeekRun ?? 0) !== seekRun || current?.type !== 'hymn' || current.id !== id ||
+          target?.type !== 'hymn' || target.id !== id || !Number.isInteger(target.cueMs)) return;
+      live.slideIndex = index;
+      broadcastLiveState();
     }
 
     function renderSelectedVerseActions() {
@@ -472,6 +487,7 @@
           renderProjectorStage(state.live, state.churchName);
         });
         desktop.onVideoToggle(ProjectorProjectionView.toggleStageVideo);
+        window.addEventListener('hymn-audio-cue', event => desktop.sendHymnCue(event.detail));
         window.addEventListener('keydown', event => {
           if (event.key === 'Escape') desktop.closeProjector();
           const current = state.live.slides[state.live.slideIndex];
@@ -482,7 +498,10 @@
           }
         });
         const stored = await restoreStoredLive(state.live);
-        if (!liveReceived) renderProjectorStage(stored, state.churchName);
+        if (!liveReceived) {
+          if (stored.slides[stored.slideIndex]?.type === 'hymn') stored.mode = 'standby';
+          renderProjectorStage(stored, state.churchName);
+        }
         return;
       }
 
@@ -498,10 +517,12 @@
         updateButton.textContent = status || 'Buscar actualizaciones';
       });
       desktop.onArrow(moveProjection);
+      desktop.onHymnCue(applyHymnCue);
+      window.addEventListener('hymn-audio-cue', event => applyHymnCue(event.detail));
       document.getElementById('btnCloseDesktopProjector').addEventListener('click', closeDesktopProjector);
 
       await loadLibrary();
-      if (currentYouTube()) state.live.mode = 'standby';
+      if (currentYouTube() || state.live.slides[state.live.slideIndex]?.type === 'hymn') state.live.mode = 'standby';
       window.addEventListener('pagehide', () => {
         if (!endPhotoSession()) return;
         renderAnnouncements(getAllMediaItems());
@@ -558,6 +579,22 @@
 
       const music = document.getElementById('localMusicPlayer');
       MusicController.init(showToast);
+      HymnController.init(desktop, {
+        project(slides) {
+          if (carouselTimer) toggleCarousel();
+          projectSlides(slides);
+        },
+        queue(item) {
+          state.serviceQueue.push(item);
+          updateProgram();
+          showToast('Himno añadido al Programa del sábado.', 'success');
+        },
+        muted: state.live.hymnMuted !== false,
+        setMuted(muted) {
+          state.live.hymnMuted = muted;
+          broadcastLiveState();
+        }
+      });
 
       let localVideo = null;
       document.getElementById('chooseLocalVideo').addEventListener('click', desktop.pickVideo);

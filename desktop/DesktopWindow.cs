@@ -23,6 +23,8 @@ internal sealed class DesktopWindow : Form
     private readonly CancellationTokenSource updateLifetime = new();
     private bool updating;
     private bool importingPresentation;
+    private bool loadingHymns;
+    private HymnLibrary? hymnLibrary;
     private readonly List<LocalPresentation> presentations = [];
     private readonly Dictionary<Guid, string> powerPointFiles = [];
     private PowerPointProjection? powerPoint;
@@ -134,11 +136,18 @@ internal sealed class DesktopWindow : Form
                                   && direction.TryGetInt32(out int step) && step is -1 or 1:
                     Send(panel, new { type = "DESKTOP_ARROW", direction = step });
                     break;
+                case "hymn-cue" when message.TryGetProperty("slide", out var cue)
+                                      && cue.ValueKind == JsonValueKind.Object:
+                    Send(panel, new { type = "DESKTOP_HYMN_CUE", slide = cue });
+                    break;
                 case "close":
                     projector?.Close();
                     break;
                 case "video-error":
                     SendVideoNotice();
+                    break;
+                case "hymn-error":
+                    SendHymnNotice();
                     break;
             }
             return;
@@ -195,6 +204,36 @@ internal sealed class DesktopWindow : Form
             case "pick-presentation":
                 await PickPresentationAsync();
                 break;
+            case "load-hymn-library":
+                if (File.Exists(HymnFolderPreference)) await LoadHymnsAsync(File.ReadAllText(HymnFolderPreference));
+                break;
+            case "pick-hymn-times":
+                if (ChooseFile("Importar tiempos del Himnario", "Catálogo de tiempos", [".json"]) is { } times)
+                {
+                    int count = HymnLibrary.ImportTimingCatalog(times, HymnTimingCatalogPath);
+                    SendNotice($"Tiempos importados para {count} himnos. Vuelve a añadir los himnos que ya estaban en el programa para aplicar los tiempos nuevos.");
+                }
+                break;
+            case "pick-hymn-library":
+                if (loadingHymns) break;
+                using (var folder = new FolderBrowserDialog
+                {
+                    Description = "Elige la carpeta que contiene Letra y Musica",
+                    UseDescriptionForTitle = true,
+                    SelectedPath = hymnLibrary?.Root ?? "",
+                    ShowNewFolderButton = false
+                })
+                {
+                    if (folder.ShowDialog(this) == DialogResult.OK) await LoadHymnsAsync(folder.SelectedPath);
+                }
+                break;
+            case "select-hymn" when message.TryGetProperty("number", out var hymnNumber)
+                                     && hymnNumber.TryGetInt32(out int number)
+                                     && message.TryGetProperty("mode", out var hymnMode)
+                                     && hymnMode.ValueKind == JsonValueKind.String:
+                SelectHymn(number, hymnMode.GetString(), message.TryGetProperty("queue", out var queue)
+                    && queue.ValueKind == JsonValueKind.True);
+                break;
             case "start-powerpoint" when message.TryGetProperty("id", out var presentationId)
                                       && presentationId.ValueKind == JsonValueKind.String && presentationId.TryGetGuid(out var id):
                 OpenPowerPoint(id);
@@ -212,6 +251,9 @@ internal sealed class DesktopWindow : Form
             case "video-error":
                 SendVideoNotice();
                 break;
+            case "hymn-error":
+                SendHymnNotice();
+                break;
             case "check-updates":
                 await CheckForUpdateAsync();
                 break;
@@ -220,6 +262,75 @@ internal sealed class DesktopWindow : Form
 
     private void SendVideoNotice() =>
         SendNotice("No se pudo reproducir este video. Comprueba que el archivo siga disponible o prueba MP4 con H.264.");
+
+    private void SendHymnNotice() =>
+        SendNotice("No se pudo abrir un archivo del himno. Comprueba la carpeta vinculada.");
+
+    private string HymnFolderPreference => Path.Combine(dataFolder, "HymnLibrary.txt");
+    private string HymnTimingCatalogPath => Path.Combine(dataFolder, "HymnTimingCatalog.json");
+
+    private async Task LoadHymnsAsync(string path)
+    {
+        if (loadingHymns) return;
+        loadingHymns = true;
+        Send(panel, new { type = "DESKTOP_HYMN_BUSY", busy = true });
+        try
+        {
+            var library = await Task.Run(() => HymnLibrary.Load(path));
+            if (IsDisposed) return;
+            File.WriteAllText(HymnFolderPreference, library.Root);
+            hymnLibrary = library;
+            Send(panel, new
+            {
+                type = "DESKTOP_HYMN_LIBRARY",
+                path = library.Root,
+                hymns = library.Hymns.Values.Select(hymn => new
+                {
+                    number = hymn.Number, title = hymn.Title,
+                    instrumental = hymn.Instrumental is not null, sung = hymn.Sung is not null
+                })
+            });
+        }
+        finally
+        {
+            loadingHymns = false;
+            Send(panel, new { type = "DESKTOP_HYMN_BUSY", busy = false });
+        }
+    }
+
+    private void SelectHymn(int number, string? mode, bool queue)
+    {
+        if (hymnLibrary is null || !hymnLibrary.Hymns.TryGetValue(number, out var hymn)) return;
+        var (label, audio) = mode switch
+        {
+            "instrumental" => ("Instrumental", hymn.Instrumental),
+            "sung" => ("Cantado", hymn.Sung),
+            "lyrics" => ("Solo letra", null),
+            _ => throw new InvalidOperationException("Elige un modo del Himnario.")
+        };
+        if (mode != "lyrics" && (audio is null || !File.Exists(audio)))
+            throw new InvalidOperationException("La pista de ese modo no está disponible para este himno.");
+        if (hymn.Slides.Any(file => !File.Exists(file)))
+            throw new InvalidOperationException("Hay láminas que ya no están disponibles. Vuelve a vincular la carpeta del Himnario.");
+
+        string title = $"{number:000} · {hymn.Title}";
+        var id = Guid.NewGuid();
+        string? audioUrl = audio is null ? null : new Uri(audio).AbsoluteUri;
+        int[]? cues = hymnLibrary.GetTimes(hymn, audio is not null, HymnTimingCatalogPath);
+        Send(panel, new
+        {
+            type = "DESKTOP_HYMN_SELECTED",
+            queue,
+            item = new
+            {
+                label = title, sublabel = $"Himnario · {label}",
+                slides = hymn.Slides.Select((file, page) => new
+                {
+                    type = "hymn", title, id, url = new Uri(file).AbsoluteUri, audioUrl, cueMs = cues?[page]
+                })
+            }
+        });
+    }
 
     private string? ChooseFile(string title, string label, string[] extensions)
     {

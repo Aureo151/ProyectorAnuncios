@@ -2,13 +2,13 @@
 
 ## Instalar la app de Windows
 
-[Descargar el instalador 1.1.2 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.2/Proyector-Anuncios-Windows-x64-1.1.2.msi). Abre el archivo descargado para instalar o actualizar la app.
+[Descargar el instalador 1.2.0 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.0/Proyector-Anuncios-Windows-x64-1.2.0.msi). Abre el archivo descargado para instalar o actualizar la app.
 
 A partir de la versión 1.0.2 puedes usar **Buscar actualizaciones** desde el panel.
 
 El código de la app de Windows está en la rama **desktop**. Consulta la [guía de compilación y colaboración](desktop/README.md).
 
-En la app de Windows, la 1.1.2 corrige la pantalla completa de YouTube desde el **Programa del sábado** y agrega **Cerrar video** mientras YouTube está abierto.
+En Windows, la 1.2.0 agrega **Himnario** para proyectar letras y reproducir las pistas instrumentales o cantadas de una biblioteca local. Los himnos se pueden añadir al **Programa del sábado**. Consulta cómo vincular la carpeta e importar tiempos en la [guía del Himnario del Proyector](desktop/README.md#himnario).
 
 ## Cómo abrir la versión web
 

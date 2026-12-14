@@ -2,7 +2,7 @@
 
 El proyecto de escritorio está en esta carpeta. Requiere Windows, el SDK de .NET 10 y Microsoft Edge WebView2 Runtime.
 
-[Descargar el instalador 1.1.2 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.1.2/Proyector-Anuncios-Windows-x64-1.1.2.msi)
+[Descargar el instalador 1.2.0 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.0/Proyector-Anuncios-Windows-x64-1.2.0.msi)
 
 Desde la raíz del repositorio, abre PowerShell y ejecuta:
 
@@ -19,7 +19,7 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 Instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.1.2
+    .\desktop\installer\Build-Installer.ps1 -Version 1.2.0
 
 El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
 
@@ -44,6 +44,14 @@ Las flechas izquierda y derecha y las teclas Re Pág y Av Pág cambian de diapos
 En **Videos → YouTube**, la pantalla completa automática en pantalla 2 y el bloqueo agresivo de anuncios solo para YouTube vienen activados. La app guarda estas opciones en la computadora y usa un perfil independiente de Brave. Importa desde el panel el Excel y los datos bíblicos que quieras usar.
 
 Usa **Cerrar video** para volver a **Bienvenidos**. Si estabas proyectando desde el **Programa del sábado**, pulsa **Siguiente** para continuar.
+
+## Himnario
+
+1. En **Himnario → Vincular carpeta del Himnario**, elige la carpeta local que contiene `Letra` y `Musica`. Los archivos se leen desde esa carpeta.
+2. Para el avance automático, usa **Importar tiempos** y elige un archivo JSON compatible. El archivo asocia cada número de himno con las marcas de cambio en milisegundos, por ejemplo `{"1":[24000,62000,98000]}`. También puedes guardar el archivo como `Tiempos.json` dentro de la carpeta de la biblioteca. Se necesita una marca por cada cambio de lámina.
+3. Busca por número o título y elige **Solo letra**, **Instrumental** o **Cantado**. Pulsa **Proyectar** o **Añadir al programa**. **Silenciar audio** viene activado.
+
+Con una pista y tiempos compatibles, el audio hace avanzar las láminas. Si faltan los tiempos o la cantidad no coincide, puedes avanzar a mano. Si ya habías añadido un himno al programa, vuelve a añadirlo después de importar sus tiempos.
 
 ## Colaborar
 
