@@ -46,3 +46,54 @@
   flex: none;
   width: 100%;
 }
+.projection-title-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 5% 7%;
+  overflow: hidden;
+  text-align: center;
+  color: #fff;
+}
+
+.projection-title-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2rem;
+  text-shadow: 0 2px 18px rgb(0 0 0 / 70%);
+}
+
+.projection-title-logo {
+  width: clamp(4rem, 12vh, 9rem);
+  aspect-ratio: 1;
+}
+
+.projection-title-card h2 {
+  font-size: clamp(2rem, 5.8vw, 7rem);
+  font-weight: 800;
+  line-height: 1.12;
+}
+
+.projection-title-card p {
+  color: #fde68a;
+  font-size: clamp(1rem, 2.2vw, 2.4rem);
+  font-weight: 600;
+}
+
+.projection-title-card--ticker { padding-bottom: max(20vh, 7rem); }
+.projection-title-card--mini .projection-title-content { gap: .3rem; }
+.projection-title-card--mini .projection-title-logo { width: 2.6rem; }
+.projection-title-card--mini h2 { font-size: 1rem; }
+.projection-title-card--mini p { font-size: .65rem; }
+.projection-title-card--mini.projection-title-card--ticker { padding-bottom: 1.8rem; }
+
+.projection-landscape--custom { --landscape-position: 50%; }
+
+#serviceQueueList [draggable="true"] { cursor: grab; }
+#serviceQueueList .queue-dragging { opacity: .45; }
+#serviceQueueList .queue-drop-before { box-shadow: 0 -3px 0 #f59e0b; }
+#serviceQueueList .queue-drop-after { box-shadow: 0 3px 0 #f59e0b; }

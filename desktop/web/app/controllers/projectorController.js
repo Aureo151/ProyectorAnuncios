@@ -4,13 +4,14 @@
     const {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
-      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName, setYouTubeOptions
+      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName, setYouTubeOptions,
+      withScheduleCovers, selectBackground, addBackground, removeBackground
     } = ProjectorModel;
-    const { renderAnnouncementDraft, renderLivePreview, renderProjectorStage } = ProjectorProjectionView;
+    const { renderAnnouncementDraft, renderLivePreview: renderCurrentPreview, renderNextPreview, renderProjectorStage } = ProjectorProjectionView;
     const {
       showToast, renderAnnouncements, renderBibleResults, renderBibleSearchPending,
       renderBibleBooks, renderBibleChapters, updateBibleDbStatus,
-      renderServiceQueue, renderProjectorConnection, renderTickerToggle, renderCarouselToggle
+      renderServiceQueue: renderQueueRows, renderProjectorConnection, renderTickerToggle, renderCarouselToggle
     } = ProjectorPanelView;
     let carouselTimer = null;
     let bibleSearchId = 0;
@@ -21,11 +22,15 @@
     let braveActive = false;
     let powerPointActive = false;
     let externalSlideFinished = false;
+    let biblePreview;
     const slideKeys = new Map([['ArrowLeft', -1], ['PageUp', -1], ['ArrowRight', 1], ['PageDown', 1]]);
-    const extraPresentationKeys = new Map([['ArrowUp', -1], ['ArrowDown', 1], [' ', 1]]);
+    const extraPresentationKeys = new Map([['ArrowUp', -1], ['ArrowDown', 1]]);
 
     function slideDirection(event, presenting) {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || event.defaultPrevented) return;
+      if (event.key === ' ') {
+        return event.target?.closest?.('button, a, summary, input, textarea, select, audio, video, [contenteditable="true"]') ? undefined : 1;
+      }
       return slideKeys.get(event.key) || (presenting && extraPresentationKeys.get(event.key));
     }
 
@@ -65,6 +70,33 @@
         document.getElementById('btnPrevSlide').disabled = state.live.slideIndex === 0;
         document.getElementById('btnNextSlide').disabled = state.live.slideIndex >= state.live.slides.length - 1;
       }
+    }
+
+    function renderLivePreview(live, churchName) {
+      renderCurrentPreview(live, churchName);
+      const current = live.slides[live.slideIndex];
+      if (live.mode === 'slide' && live.bibleReading && current?.bibleVerse) {
+        if (biblePreview?.current !== current) {
+          const pending = { current, ready: false };
+          biblePreview = pending;
+          findAdjacentBibleVerse(current, 1).then(slide => {
+            pending.slide = slide;
+          }).catch(() => {}).finally(() => {
+            pending.ready = true;
+            if (biblePreview === pending) renderLivePreview(state.live, state.churchName);
+          });
+        }
+        const next = biblePreview.slide;
+        renderNextPreview(churchName, next ? { ...live, slides: [next], slideIndex: 0 } : null,
+          next?.reference || (biblePreview.ready ? 'Sin versículo siguiente disponible' : 'Buscando siguiente versículo…'));
+        return;
+      }
+      biblePreview = null;
+      const index = live.slideIndex + 1;
+      const next = (live.mode === 'slide' || externalSlideFinished) && live.slides[index];
+      const title = next && (next.kind === 'closing' ? live.closingText || 'Dios los bendiga' : next.kind === 'welcome' ? live.welcomeText || 'Bienvenidos' : next.reference || next.title || 'Diapositiva siguiente');
+      renderNextPreview(churchName, next ? { ...live, mode: 'slide', slideIndex: index } : null,
+        next ? `${powerPointActive ? 'Después de PowerPoint · ' : ''}${title}` : live.mode === 'slide' ? 'Fin del contenido' : 'Sin proyección en curso');
     }
 
     function broadcastLiveState() {
@@ -203,6 +235,74 @@
       presentCurrentSlide({ leavingYouTube: current?.type === 'youtube' });
     }
 
+    function renderServiceQueue(queue) {
+      renderQueueRows(queue);
+      const rows = document.getElementById('serviceQueueList').children;
+      queue.forEach((item, index) => {
+        const row = rows[index];
+        row.dataset.queueIndex = index;
+        const handle = document.createElement('span');
+        handle.draggable = true;
+        handle.className = 'queue-drag-handle shrink-0 rounded-md px-1.5 py-1 text-xl leading-none text-slate-400 hover:bg-slate-800 hover:text-amber-300';
+        handle.title = 'Arrastra para cambiar el orden';
+        handle.setAttribute('aria-hidden', 'true');
+        handle.textContent = '⠿';
+        row.firstElementChild.prepend(handle);
+      });
+    }
+
+    function moveQueueItem(from, to) {
+      if (from === to || !state.serviceQueue[from] || !state.serviceQueue[to]) return;
+      const [item] = state.serviceQueue.splice(from, 1);
+      state.serviceQueue.splice(to, 0, item);
+      updateProgram();
+    }
+
+    function bindQueueDrag() {
+      const list = document.getElementById('serviceQueueList');
+      let source = null;
+      function clearMarks() {
+        for (const row of list.children) row.classList.remove('queue-drop-before', 'queue-drop-after');
+      }
+      function finish() {
+        source?.classList.remove('queue-dragging');
+        source = null;
+        clearMarks();
+      }
+      list.addEventListener('dragstart', event => {
+        if (!event.target.closest('.queue-drag-handle')) return;
+        source = event.target.closest('[data-queue-index]');
+        if (!source) return;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', source.dataset.queueIndex);
+        source.classList.add('queue-dragging');
+      });
+      list.addEventListener('dragover', event => {
+        if (!source) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        clearMarks();
+        const row = event.target.closest('[data-queue-index]');
+        if (!row || row === source) return;
+        const box = row.getBoundingClientRect();
+        row.classList.add(event.clientY < box.top + box.height / 2 ? 'queue-drop-before' : 'queue-drop-after');
+      });
+      list.addEventListener('drop', event => {
+        if (!source) return;
+        event.preventDefault();
+        const row = event.target.closest('[data-queue-index]');
+        if (row && row !== source && source.isConnected) {
+          const from = Number(source.dataset.queueIndex);
+          const box = row.getBoundingClientRect();
+          const insert = Number(row.dataset.queueIndex) + (event.clientY >= box.top + box.height / 2 ? 1 : 0);
+          moveQueueItem(from, insert - (from < insert ? 1 : 0));
+        }
+        finish();
+      });
+      list.addEventListener('dragleave', event => { if (!list.contains(event.relatedTarget)) clearMarks(); });
+      list.addEventListener('dragend', finish);
+    }
+
     function updateProgram() {
       saveServiceQueue();
       renderServiceQueue(state.serviceQueue);
@@ -315,7 +415,7 @@
         label: ScheduleModel.weekLabel(week.saturday),
         sublabel: 'Itinerario semanal',
         scheduleDate: week.saturday,
-        slides: ScheduleModel.makeSlides(week)
+        slides: withScheduleCovers(ScheduleModel.makeSlides(week)).slides
       });
       updateProgram();
       return true;
@@ -326,7 +426,7 @@
       const items = state.serviceQueue.filter(item => byDate.has(item.scheduleDate));
       if (!items.length) return;
       for (const item of items) {
-        item.slides = ScheduleModel.makeSlides(byDate.get(item.scheduleDate));
+        item.slides = withScheduleCovers(ScheduleModel.makeSlides(byDate.get(item.scheduleDate))).slides;
       }
       updateProgram();
     }
@@ -334,7 +434,7 @@
     function refreshProjectedWeek(slides) {
       const date = slides[0]?.saturday;
       if (!date) return;
-      const matches = slide => slide.type === 'schedule' && slide.saturday === date;
+      const matches = slide => ['schedule', 'schedule-cover'].includes(slide.type) && slide.saturday === date;
       const start = state.live.slides.findIndex(matches);
       if (start < 0) return;
       let end = start + 1;
@@ -345,9 +445,16 @@
       broadcastLiveState();
     }
 
-    function startProgram(index = 0) {
+    function programCard(kind) {
+      return { type: 'program-card', kind };
+    }
+
+    function startProgram(index = 0, fromStart = true) {
       const slides = state.serviceQueue.flatMap(item => item.slides);
       if (!slides.length) return;
+      const welcome = fromStart && state.live.includeProgramWelcome;
+      if (welcome) slides.unshift(programCard('welcome'));
+      if (state.live.includeProgramClosing !== false) slides.push(programCard('closing'));
       const offset = state.serviceQueue.slice(0, index).reduce((total, item) => total + item.slides.length, 0);
       if (carouselTimer) toggleCarousel();
       projectSlides(slides, offset);
@@ -355,14 +462,77 @@
 
     function bindProjectionControls() {
       const backgroundSelect = document.getElementById('projectionBackgroundSelect');
-      const savedBackground = state.live.background || '';
-      if (Array.from(backgroundSelect.options).some(option => option.value === savedBackground)) {
-        backgroundSelect.value = savedBackground;
+      const customOptions = document.getElementById('customBackgroundOptions');
+      const chooseBackground = document.getElementById('chooseBackground');
+      const backgroundFiles = document.getElementById('backgroundFiles');
+      const deleteBackground = document.getElementById('deleteBackground');
+      let backgroundBusy = false;
+      function renderBackgroundOptions() {
+        customOptions.replaceChildren(...state.backgrounds.map(item => new Option(item.title, item.id)));
+        customOptions.hidden = !state.backgrounds.length;
+        backgroundSelect.value = state.live.background || '';
+        deleteBackground.hidden = !state.backgrounds.some(item => item.id === backgroundSelect.value);
+        chooseBackground.disabled = deleteBackground.disabled = backgroundBusy;
       }
+      renderBackgroundOptions();
       backgroundSelect.addEventListener('change', () => {
-        state.live.background = backgroundSelect.value;
+        selectBackground(backgroundSelect.value);
+        renderBackgroundOptions();
         broadcastLiveState();
       });
+      chooseBackground.addEventListener('click', () => backgroundFiles.click());
+      backgroundFiles.addEventListener('change', async () => {
+        const files = Array.from(backgroundFiles.files);
+        backgroundFiles.value = '';
+        if (!files.length || backgroundBusy) return;
+        backgroundBusy = true;
+        renderBackgroundOptions();
+        let added = 0;
+        for (const file of files) {
+          try {
+            const background = await addBackground(file);
+            if (background) {
+              selectBackground(background.id);
+              added++;
+            }
+          } catch (error) {
+            console.warn('No se pudo cargar el fondo', file.name, error);
+          }
+        }
+        backgroundBusy = false;
+        renderBackgroundOptions();
+        broadcastLiveState();
+        if (added) showToast(`${added} fondo(s) guardado(s).`, 'success');
+        if (added !== files.length) showToast('Algunas imágenes no se pudieron guardar. Usa JPG, PNG o WebP.', 'error');
+      });
+      deleteBackground.addEventListener('click', async () => {
+        const id = backgroundSelect.value;
+        if (backgroundBusy || !state.backgrounds.some(item => item.id === id)) return;
+        backgroundBusy = true;
+        renderBackgroundOptions();
+        const removed = await removeBackground(id);
+        backgroundBusy = false;
+        renderBackgroundOptions();
+        if (removed) broadcastLiveState();
+        else showToast('No se pudo quitar el fondo.', 'error');
+      });
+
+      for (const [id, key] of [['coverThemeSelect', 'coverTheme'], ['welcomeTextSelect', 'welcomeText'], ['closingTextSelect', 'closingText']]) {
+        const select = document.getElementById(id);
+        if (Array.from(select.options).some(option => option.value === state.live[key])) select.value = state.live[key];
+        select.addEventListener('change', () => {
+          state.live[key] = select.value;
+          broadcastLiveState();
+        });
+      }
+      for (const [id, key, initial] of [['includeProgramWelcome', 'includeProgramWelcome', false], ['includeProgramClosing', 'includeProgramClosing', true]]) {
+        const checkbox = document.getElementById(id);
+        checkbox.checked = state.live[key] ?? initial;
+        checkbox.addEventListener('change', () => {
+          state.live[key] = checkbox.checked;
+          saveLiveState();
+        });
+      }
 
       // Selector de Pantalla (Secundaria vs Principal)
       const screenSel = document.getElementById('screenTargetSelect');
@@ -539,12 +709,12 @@
       ScheduleController.init({
         project(slides) {
           if (carouselTimer) toggleCarousel();
-          projectSlides(slides);
+          projectSlides(withScheduleCovers(slides).slides);
         },
         queue: programSchedule,
         refresh(week) {
           refreshProgramWeeks([week]);
-          refreshProjectedWeek(ScheduleModel.makeSlides(week));
+          refreshProjectedWeek(withScheduleCovers(ScheduleModel.makeSlides(week)).slides);
         },
         importedWeeks: refreshProgramWeeks
       });
@@ -919,6 +1089,7 @@
       });
 
       document.getElementById('btnStartProgram').addEventListener('click', () => startProgram());
+      bindQueueDrag();
       document.getElementById('serviceQueueList').addEventListener('click', event => {
         const button = event.target.closest('button[data-action]');
         if (!button) return;
@@ -927,7 +1098,7 @@
         if (!item) return;
         const action = button.dataset.action;
         if (action === 'project-queue') {
-          startProgram(index);
+          startProgram(index, false);
         } else if (action === 'remove-queue') {
           state.serviceQueue.splice(index, 1);
           updateProgram();
@@ -938,8 +1109,7 @@
         } else {
           const next = index + (action === 'move-up' ? -1 : 1);
           if (!state.serviceQueue[next]) return;
-          [state.serviceQueue[index], state.serviceQueue[next]] = [state.serviceQueue[next], item];
-          updateProgram();
+          moveQueueItem(index, next);
           const row = document.getElementById('serviceQueueList').children[next];
           (row.querySelector(`[data-action="${action}"]:enabled`) || row.querySelector('[data-action="project-queue"]')).focus();
         }
@@ -953,6 +1123,7 @@
       // Controles en Vivo y Proyector
       document.getElementById('btnBlackout').addEventListener('click', () => setProjectionMode('blackout'));
       document.getElementById('btnStandby').addEventListener('click', () => setProjectionMode('standby'));
+      document.getElementById('btnClosing').addEventListener('click', () => setProjectionMode('closing'));
       document.getElementById('btnClearText').addEventListener('click', () => setProjectionMode('clear'));
 
       document.getElementById('btnPrevSlide').addEventListener('click', () => moveProjection(-1));
@@ -983,7 +1154,13 @@
       });
       document.getElementById('exitFullscreenBtn').addEventListener('click', exitLocalFullscreen);
       const previewDialog = bindProjectionPreview(() => {
-        const media = [];
+        const media = [
+          { label: state.live.welcomeText || 'Bienvenidos', slides: [programCard('welcome')] },
+          { label: state.live.closingText || 'Dios los bendiga', slides: [programCard('closing')] }
+        ];
+        const selectedDate = document.getElementById('scheduleWeekSelect').value;
+        const week = ScheduleModel.load()?.weeks.find(item => item.saturday === selectedDate);
+        if (week) media.push({ label: `Itinerario · ${ScheduleModel.weekLabel(week.saturday)}`, slides: withScheduleCovers(ScheduleModel.makeSlides(week)).slides });
         if (localPresentation) media.push({ label: localPresentation.title, slides: localPresentation.slides });
         if (localVideo) media.push({ label: localVideo.title, slides: [localVideo] });
         return media;
@@ -1007,17 +1184,23 @@
       });
 
       // Atajos de Teclado
+      const shortcuts = {
+        F5: 'btnFullscreenLocal', F6: 'btnProjectionPreview', F7: 'btnClosing',
+        F8: 'btnOpenProjectorWindow', F9: 'btnBlackout', F10: 'btnStandby', F11: 'btnClearText'
+      };
       window.addEventListener('keydown', (e) => {
-        if (previewDialog.open) return;
+        if (previewDialog.open || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.defaultPrevented) return;
+        if (shortcuts[e.key]) {
+          e.preventDefault();
+          document.getElementById(shortcuts[e.key]).click();
+          return;
+        }
         const current = state.live.mode === 'slide' && state.live.slides[state.live.slideIndex];
         const presenting = powerPointActive || current?.type === 'presentation';
         const pageKey = e.key === 'PageUp' || e.key === 'PageDown';
         if (!(presenting && pageKey) && document.activeElement?.closest('input, textarea, select, audio, video, [contenteditable="true"]')) return;
         const direction = slideDirection(e, presenting);
         if (direction && (powerPointActive || externalSlideFinished || state.live.mode === 'slide')) { e.preventDefault(); moveProjection(direction); }
-        else if (e.key === 'F9') { e.preventDefault(); document.getElementById('btnBlackout').click(); }
-        else if (e.key === 'F10') { e.preventDefault(); document.getElementById('btnStandby').click(); }
-        else if (e.key === 'F11') { e.preventDefault(); document.getElementById('btnClearText').click(); }
         else if (e.key === 'Escape') {
           if (powerPointActive) setProjectionMode('standby');
           else exitLocalFullscreen();

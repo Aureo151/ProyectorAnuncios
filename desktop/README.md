@@ -2,7 +2,7 @@
 
 El proyecto de escritorio está en esta carpeta. Requiere Windows, el SDK de .NET 10 y Microsoft Edge WebView2 Runtime.
 
-[Descargar el instalador 1.2.0 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.0/Proyector-Anuncios-Windows-x64-1.2.0.msi)
+[Descargar el instalador 1.2.1 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.1/Proyector-Anuncios-Windows-x64-1.2.1.msi)
 
 Desde la raíz del repositorio, abre PowerShell y ejecuta:
 
@@ -19,7 +19,7 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 Instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.2.0
+    .\desktop\installer\Build-Installer.ps1 -Version 1.2.1
 
 El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
 
@@ -39,7 +39,22 @@ Desde **Buscar actualizaciones**, la app consulta las publicaciones de GitHub co
 
 En **Vista previa** puedes revisar contenido en grande en pantalla 1. Usa las flechas para recorrerlo y Esc para volver al panel. Las fotos horizontales aprovechan el espacio disponible sobre la cintilla sin recortes.
 
-Las flechas izquierda y derecha y las teclas Re Pág y Av Pág cambian de diapositiva. PowerPoint recibe las teclas al comenzar la presentación en pantalla 2. Los PDF también se pueden avanzar con Espacio.
+En **Programa del sábado**, arrastra el icono de cada elemento para cambiar su posición. Puedes marcar la bienvenida al inicio y la despedida al final. Al proyectar un itinerario, aparece primero la portada **Anuncios Iglesia Zona 6**. En **Ajustes de proyección**, elige los mensajes, los colores o los fondos y usa **Fin del programa** para mostrar una despedida en cualquier momento.
+
+El panel muestra la siguiente diapositiva del contenido en curso. Para presentaciones abiertas en PowerPoint, indica el contenido que seguirá en el programa. Las teclas izquierda y derecha y Re Pág y Av Pág cambian de diapositiva; Espacio permite avanzar cuando no estás editando o usando otro control. PowerPoint recibe las teclas al comenzar la presentación en pantalla 2.
+
+| Atajo | Acción |
+| --- | --- |
+| F5 | Proyectar en pantalla completa local |
+| F6 | Abrir vista previa |
+| F7 | Mostrar despedida |
+| F8 | Abrir proyector |
+| F9 | Pantalla negra |
+| F10 | Bienvenida |
+| F11 | Limpiar texto |
+| Esc | Salir de pantalla completa o de vista previa |
+
+En **Ajustes de proyección → Añadir fondos**, selecciona imágenes JPG, PNG o WebP. Se guardan en el perfil de la app y aparecen en **Mis fondos**. Selecciona un fondo personalizado y pulsa **Quitar fondo** para eliminarlo. También puedes utilizar un fondo propio al proyectar versículos.
 
 En **Videos → YouTube**, la pantalla completa automática en pantalla 2 y el bloqueo agresivo de anuncios solo para YouTube vienen activados. La app guarda estas opciones en la computadora y usa un perfil independiente de Brave. Importa desde el panel el Excel y los datos bíblicos que quieras usar.
 

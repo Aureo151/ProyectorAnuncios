@@ -21,7 +21,16 @@ const ProjectorProjectionView = (() => {
     const welcomeLogo = 'assets/pantalla-inicial.jpg';
 
     function landscapeClass(background) {
+      if (background?.startsWith('custom-')) return 'projection-landscape projection-landscape--custom';
       return backgroundIds.has(background) ? `projection-landscape projection-landscape--${background}` : '';
+    }
+
+    function applyCustomBackground(stage, live) {
+      const image = live.backgroundData;
+      const card = stage.querySelector('.projection-landscape--custom');
+      if (card && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image || '')) {
+        card.style.setProperty('--landscape-photo', `url("${image}")`);
+      }
     }
 
     function churchLogo(image, classes) {
@@ -61,7 +70,7 @@ const ProjectorProjectionView = (() => {
       const font = live.fontSize === 'lg' ? 'lg' : live.fontSize === 'sm' ? 'sm' : 'md';
       const landscape = landscapeClass(live.background);
       return `
-        <div class="schedule-slide ${landscape || THEMES.navy} fade-enter ${isMini ? 'schedule-slide-mini' : ''} ${tickerHTML ? 'schedule-slide-ticker' : ''} ${dense ? 'schedule-slide-dense' : ''} schedule-slide-${font}">
+        <div class="schedule-slide ${landscape || THEMES[live.coverTheme] || THEMES.navy} fade-enter ${isMini ? 'schedule-slide-mini' : ''} ${tickerHTML ? 'schedule-slide-ticker' : ''} ${dense ? 'schedule-slide-dense' : ''} schedule-slide-${font}">
           <div class="schedule-slide-content">
             <div class="projection-landscape-heading">
               <p class="schedule-slide-date">${escapeHtml(slide.dateLabel)}</p>
@@ -74,6 +83,18 @@ const ProjectorProjectionView = (() => {
         </div>`;
     }
 
+    function buildTitleCard(title, subtitle, live, isMini, tickerHTML) {
+      const landscape = landscapeClass(live.background);
+      return `<div class="projection-title-card ${landscape || THEMES[live.coverTheme] || THEMES.navy} ${isMini ? 'projection-title-card--mini' : ''} ${tickerHTML ? 'projection-title-card--ticker' : ''}">
+        <div class="projection-title-content">
+          ${churchLogo(welcomeLogo, 'projection-title-logo')}
+          <h2>${escapeHtml(title)}</h2>
+          ${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ''}
+        </div>
+        ${tickerHTML}
+      </div>`;
+    }
+
     function buildSlideHTML(liveObj, churchName, isMini = false, isPreview = false) {
       if (liveObj.mode === 'blackout') {
         return `<div class="w-full h-full bg-black"></div>`;
@@ -82,7 +103,16 @@ const ProjectorProjectionView = (() => {
       const landscape = landscapeClass(liveObj.background);
       const current = liveObj.slides[liveObj.slideIndex];
       const standby = liveObj.mode === 'standby' ||
+        (liveObj.mode === 'slide' && current?.type === 'program-card' && current.kind === 'welcome') ||
         (!isMini && !isPreview && liveObj.mode === 'slide' && current?.type === 'youtube');
+      const welcome = liveObj.welcomeText || 'Bienvenidos';
+      const closing = liveObj.closingText || 'Dios los bendiga';
+      if (liveObj.mode === 'closing' || (liveObj.mode === 'slide' && current?.type === 'program-card' && current.kind === 'closing'))
+        return buildTitleCard(closing, churchName, liveObj, isMini, tickerHTML);
+      if (liveObj.mode === 'slide' && current?.type === 'schedule-cover')
+        return buildTitleCard(current.title, current.dateLabel, liveObj, isMini, tickerHTML);
+      if (standby && welcome !== 'Bienvenidos')
+        return buildTitleCard(welcome, churchName, liveObj, isMini, tickerHTML);
       if (standby && landscape) {
         return `
           <div class="projection-welcome ${landscape} ${isMini ? 'projection-welcome--mini' : ''}">
@@ -96,7 +126,7 @@ const ProjectorProjectionView = (() => {
       }
       if (standby) {
         return `
-          <div class="w-full h-full ${THEMES.navy} flex flex-col items-center justify-center text-center p-6 relative overflow-hidden">
+          <div class="w-full h-full ${THEMES[liveObj.coverTheme] || THEMES.navy} flex flex-col items-center justify-center text-center p-6 relative overflow-hidden">
             <div class="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,_#F59E0B_0%,_transparent_65%)]"></div>
             <div class="${isMini ? 'w-10 h-10 mb-2' : 'w-24 h-24 mb-6'} rounded-full bg-white/10 border border-amber-400/40 flex items-center justify-center shadow-2xl">
               ${churchLogo(welcomeLogo, isMini ? 'w-6 h-6' : 'w-14 h-14')}
@@ -111,7 +141,9 @@ const ProjectorProjectionView = (() => {
         if (landscape) {
           return `<div class="w-full h-full ${landscape} relative overflow-hidden">${landscapeLogo(isMini, true)}${tickerHTML}</div>`;
         }
-        const bg = ['text', 'schedule'].includes(current?.type) ? (THEMES[current.theme] || THEMES.navy) : 'bg-black';
+        const bg = ['schedule', 'schedule-cover', 'program-card'].includes(current?.type)
+          ? (THEMES[liveObj.coverTheme] || THEMES.navy)
+          : current?.type === 'text' ? (THEMES[current.theme] || THEMES.navy) : 'bg-black';
         return `<div class="w-full h-full ${bg} relative overflow-hidden">${current ? tickerHTML : ''}</div>`;
       }
       if (!current) return `<div class="w-full h-full bg-black"></div>`;
@@ -133,7 +165,7 @@ const ProjectorProjectionView = (() => {
       }
 
       if (current.type === 'video' || current.type === 'youtube' || current.type === 'powerpoint') {
-        if (isPreview && (current.type === 'youtube' || current.type === 'powerpoint')) {
+        if (isPreview && !isMini && (current.type === 'youtube' || current.type === 'powerpoint')) {
           return `<div class="w-full h-full flex flex-col items-center justify-center gap-2 bg-black p-4 text-center text-white">
             <p class="text-2xl font-semibold">${escapeHtml(current.title)}</p>
             <p class="text-sm text-slate-400">La reproducción se inicia al proyectar.</p>
@@ -153,7 +185,7 @@ const ProjectorProjectionView = (() => {
       }
 
       if (current.type === 'bible') {
-        const bibleBackground = landscapeClass('biblia-abierta');
+        const bibleBackground = liveObj.background?.startsWith('custom-') ? landscape : landscapeClass('biblia-abierta');
         const len = (current.text || '').length;
         const scale = liveObj.fontSize === 'sm' ? 0.85 : (liveObj.fontSize === 'lg' ? 1.18 : 1.0);
         const baseVw = len < 100 ? 4.8 : (len < 190 ? 3.9 : 3.2);
@@ -241,10 +273,11 @@ const ProjectorProjectionView = (() => {
       const mini = document.getElementById('liveMiniPreview');
       if (!mini) return;
       mini.innerHTML = buildSlideHTML(live, churchName, true);
+      applyCustomBackground(mini, live);
       fitLandscapePhoto(mini);
 
       const statusLabel = document.getElementById('liveStatusLabel');
-      const labels = { blackout: 'Pantalla Negra', standby: 'Espera / Logo', clear: 'Solo Fondo', slide: 'En Vivo' };
+      const labels = { blackout: 'Pantalla Negra', standby: 'Espera / Logo', closing: 'Fin del programa', clear: 'Solo Fondo', slide: 'En Vivo' };
       statusLabel.textContent = labels[live.mode] || 'En Vivo';
 
       const total = Math.max(1, live.slides.length);
@@ -257,6 +290,18 @@ const ProjectorProjectionView = (() => {
       next.disabled = live.mode !== 'slide' || (!isReading && live.slideIndex >= live.slides.length - 1);
       previous.title = isReading ? 'Versículo anterior (←)' : 'Diapositiva anterior (←)';
       next.title = isReading ? 'Versículo siguiente (→)' : 'Diapositiva siguiente (→)';
+    }
+
+    function renderNextPreview(churchName, nextLive, message) {
+      const preview = document.getElementById('nextMiniPreview');
+      const caption = document.getElementById('nextPreviewLabel');
+      preview.innerHTML = nextLive ? buildSlideHTML(nextLive, churchName, true, true)
+        : '<div class="w-full h-full grid place-items-center bg-slate-950 text-slate-500"><span aria-hidden="true">—</span></div>';
+      if (nextLive) {
+        applyCustomBackground(preview, nextLive);
+        fitLandscapePhoto(preview);
+      }
+      caption.textContent = message;
     }
 
     function renderProjectorStage(live, churchName, previewStage) {
@@ -290,6 +335,7 @@ const ProjectorProjectionView = (() => {
       const previousVideo = stage.querySelector('video');
       if (previousVideo) previousVideo.pause();
       stage.innerHTML = buildSlideHTML(live, churchName, false, Boolean(previewStage));
+      applyCustomBackground(stage, live);
       fitLandscapePhoto(stage);
       if (!previewStage && live.mode === 'slide' && current?.type === 'hymn') {
         stage.querySelector('img')?.addEventListener('error', window.desktopProjection.reportHymnError, { once: true });
@@ -362,5 +408,5 @@ const ProjectorProjectionView = (() => {
       else video.pause();
     }
 
-    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderProjectorStage, stopStageHymnAudio, toggleStageVideo };
+    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderNextPreview, renderProjectorStage, stopStageHymnAudio, toggleStageVideo };
 })();

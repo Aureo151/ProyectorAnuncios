@@ -101,6 +101,7 @@ internal sealed class DesktopWindow : Form
         web.Settings.IsStatusBarEnabled = false;
         web.Settings.AreDefaultContextMenusEnabled = false;
         web.Settings.AreDevToolsEnabled = false;
+        web.Settings.AreBrowserAcceleratorKeysEnabled = false;
         web.NavigationStarting += (_, e) => e.Cancel = !Matches(e.Uri, expected);
         web.NewWindowRequested += (_, e) => e.Handled = true;
         web.WebMessageReceived += async (_, e) =>

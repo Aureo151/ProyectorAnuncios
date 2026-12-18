@@ -2,11 +2,13 @@
 
 ## Instalar la app de Windows
 
-[Descargar el instalador 1.2.0 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.0/Proyector-Anuncios-Windows-x64-1.2.0.msi). Abre el archivo descargado para instalar o actualizar la app.
+[Descargar el instalador 1.2.1 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.1/Proyector-Anuncios-Windows-x64-1.2.1.msi). Abre el archivo descargado para instalar o actualizar la app.
 
 A partir de la versión 1.0.2 puedes usar **Buscar actualizaciones** desde el panel.
 
 El código de la app de Windows está en la rama **desktop**. Consulta la [guía de compilación y colaboración](desktop/README.md).
+
+La versión 1.2.1 incorpora una portada automática para el itinerario, mensajes de bienvenida y despedida configurables, orden del programa por arrastre, una vista previa de la siguiente diapositiva, fondos personalizados guardados en la computadora y nuevos atajos de teclado. Consulta la [guía de proyección en Windows](desktop/README.md#probar-la-proyección).
 
 En Windows, la 1.2.0 agrega **Himnario** para proyectar letras y reproducir las pistas instrumentales o cantadas de una biblioteca local. Los himnos se pueden añadir al **Programa del sábado**. Consulta cómo vincular la carpeta e importar tiempos en la [guía del Himnario del Proyector](desktop/README.md#himnario).
 

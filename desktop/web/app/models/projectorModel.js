@@ -13,7 +13,7 @@ const ProjectorModel = (() => {
 
     // ==================== INDEXEDDB PARA FOTOS Y BIBLIAS ====================
     const DB_NAME = 'IASD_Proyector_DB';
-    const DB_VERSION = 1;
+    const DB_VERSION = 2;
     let idb = null;
 
     function openIDB() {
@@ -24,6 +24,7 @@ const ProjectorModel = (() => {
             const db = e.target.result;
             if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
             if (!db.objectStoreNames.contains('bibles')) db.createObjectStore('bibles', { keyPath: 'version' });
+            if (!db.objectStoreNames.contains('backgrounds')) db.createObjectStore('backgrounds', { keyPath: 'id' });
           };
           req.onsuccess = (e) => { idb = e.target.result; resolve(idb); };
           req.onerror = () => resolve(null);
@@ -191,6 +192,7 @@ const ProjectorModel = (() => {
       churchName: safeStorageGet('iasd_church_name', 'Iglesia Adventista del Séptimo Día'),
       announcements: safeStorageGet('iasd_announcements', DEFAULT_ANNOUNCEMENTS),
       photos: [],
+      backgrounds: [],
       serviceQueue: safeStorageGet('iasd_service_queue', []),
       bibles: { RV1960: null, NVI: null }, // biblias completas si se descargaron/importaron
       bibleVersion: 'RV1960',
@@ -473,17 +475,40 @@ const ProjectorModel = (() => {
         ? null : slide;
     }
 
+    function withScheduleCovers(slides, slideIndex = 0) {
+      const result = [];
+      let nextIndex = slideIndex;
+      for (let index = 0; index < slides.length; index++) {
+        const slide = slides[index];
+        const previous = slides[index - 1];
+        if (slide.type === 'schedule' &&
+            !(previous && previous.saturday === slide.saturday && ['schedule', 'schedule-cover'].includes(previous.type))) {
+          result.push({ type: 'schedule-cover', saturday: slide.saturday, dateLabel: slide.dateLabel,
+            title: 'Anuncios Iglesia Zona 6' });
+          if (index <= slideIndex) nextIndex++;
+        }
+        result.push(slide);
+      }
+      return { slides: result.length === slides.length ? slides : result, slideIndex: nextIndex };
+    }
+
+    function reviseScheduleSlides(slides, slideIndex = 0) {
+      const revised = ScheduleModel.reviseSavedSlides(slides, slideIndex);
+      return withScheduleCovers(revised.slides, revised.slideIndex);
+    }
+
     function reviseScheduleInLive(live) {
       if (live.slides.some(slide => !keepAvailableSlide(slide))) {
         live = mapLive(live, keepAvailableSlide);
       }
-      return { ...live, ...ScheduleModel.reviseSavedSlides(live.slides, live.slideIndex) };
+      return { ...live, ...reviseScheduleSlides(live.slides, live.slideIndex) };
     }
 
     async function restoreStoredLive(live) {
-      if (live.slides.some(slide => slide.type === 'photo')) {
+      if (live.slides.some(slide => slide.type === 'photo') || live.background?.startsWith('custom-')) {
         if (!idb) await openIDB();
-        live = mapLive(live, restorePhotos(await idbGetAll('photos')));
+        if (live.slides.some(slide => slide.type === 'photo')) live = mapLive(live, restorePhotos(await idbGetAll('photos')));
+        if (live.background?.startsWith('custom-')) restoreBackground(live, await idbGetAll('backgrounds'));
       }
       return reviseScheduleInLive(live);
     }
@@ -505,7 +530,7 @@ const ProjectorModel = (() => {
       }
       let changedQueue = false;
       state.serviceQueue = mapProgram(state.serviceQueue, keepAvailableSlide).map(item => {
-        const revised = ScheduleModel.reviseSavedSlides(item.slides).slides;
+        const revised = reviseScheduleSlides(item.slides).slides;
         if (revised === item.slides) return item;
         changedQueue = true;
         return { ...item, slides: revised };
@@ -520,6 +545,48 @@ const ProjectorModel = (() => {
       for (const { version, verses } of savedBibles) {
         if (version && Array.isArray(verses)) state.bibles[version] = verses;
       }
+      state.backgrounds = await idbGetAll('backgrounds');
+      restoreBackground(state.live, state.backgrounds);
+    }
+
+    function restoreBackground(live, backgrounds) {
+      const selected = backgrounds.find(item => item.id === live.background);
+      live.backgroundData = selected?.dataUrl || '';
+      if (!selected && live.background?.startsWith('custom-')) live.background = '';
+    }
+
+    function selectBackground(id) {
+      state.live.background = id;
+      restoreBackground(state.live, state.backgrounds);
+    }
+
+    async function addBackground(file) {
+      const image = await createImageBitmap(file);
+      let dataUrl;
+      try {
+        const scale = Math.min(1, 1920 / image.width, 1080 / image.height);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      } finally {
+        image.close();
+      }
+      const background = { id: `custom-${crypto.randomUUID()}`, title: file.name.replace(/\.[^.]+$/, ''), dataUrl };
+      if (!await idbPut('backgrounds', background)) return null;
+      state.backgrounds.push(background);
+      return background;
+    }
+
+    async function removeBackground(id) {
+      if (!await idbDelete('backgrounds', id)) return false;
+      state.backgrounds = state.backgrounds.filter(item => item.id !== id);
+      if (state.live.background === id) selectBackground('');
+      return true;
     }
 
     async function setPhotoRetention(photo, retained) {
@@ -575,7 +642,9 @@ const ProjectorModel = (() => {
     }
 
     function saveLiveState() {
-      safeStorageSet('iasd_live_state', mapLive(state.live, persistedSlideReferences()));
+      const stored = mapLive(state.live, persistedSlideReferences());
+      delete stored.backgroundData;
+      safeStorageSet('iasd_live_state', stored);
     }
 
     function setTargetScreen(screen) {
@@ -596,6 +665,7 @@ const ProjectorModel = (() => {
     return {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
-      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName, setYouTubeOptions
+      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName, setYouTubeOptions,
+      withScheduleCovers, selectBackground, addBackground, removeBackground
     };
 })();
