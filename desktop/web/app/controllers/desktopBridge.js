@@ -30,6 +30,7 @@
       onPresentation: callback => listen('DESKTOP_PRESENTATION_SELECTED', callback),
       onPresentationBusy: callback => listen('DESKTOP_PRESENTATION_BUSY', data => callback(data.busy)),
       loadHymnLibrary: () => send('load-hymn-library'),
+      refreshHymnTimes: () => send('refresh-hymn-times'),
       pickHymnLibrary: () => send('pick-hymn-library'),
       pickHymnTimes: () => send('pick-hymn-times'),
       selectHymn: (number, mode, queue) => send('select-hymn', { number, mode, queue }),

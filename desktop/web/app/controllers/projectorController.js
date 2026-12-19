@@ -5,7 +5,8 @@
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
       saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName, setYouTubeOptions,
-      withScheduleCovers, selectBackground, addBackground, removeBackground
+      withScheduleCovers, selectBackground, addBackground, removeBackground,
+      savableProgramItems, saveNamedProgram, loadNamedProgram, deleteNamedProgram
     } = ProjectorModel;
     const { renderAnnouncementDraft, renderLivePreview: renderCurrentPreview, renderNextPreview, renderProjectorStage } = ProjectorProjectionView;
     const {
@@ -23,6 +24,9 @@
     let powerPointActive = false;
     let externalSlideFinished = false;
     let biblePreview;
+    let selectedProgramItem = null;
+    let programPreviewIndex = 0;
+    let refreshAnnouncementDraft = () => {};
     const slideKeys = new Map([['ArrowLeft', -1], ['PageUp', -1], ['ArrowRight', 1], ['PageDown', 1]]);
     const extraPresentationKeys = new Map([['ArrowUp', -1], ['ArrowDown', 1]]);
 
@@ -74,6 +78,23 @@
 
     function renderLivePreview(live, churchName) {
       renderCurrentPreview(live, churchName);
+      renderSecondaryPreview(live, churchName);
+    }
+
+    function renderSecondaryPreview(live = state.live, churchName = state.churchName) {
+      const selected = selectedProgramItem && state.serviceQueue.includes(selectedProgramItem);
+      document.getElementById('secondaryPreviewPanel').classList.toggle('previewing-program', Boolean(selected));
+      document.getElementById('nextPreviewHeading').textContent = selected ? 'Vista previa' : 'Siguiente diapositiva';
+      document.getElementById('programPreviewControls').classList.toggle('hidden', !selected);
+      if (selected) {
+        const slides = selectedProgramItem.slides;
+        programPreviewIndex = Math.min(programPreviewIndex, slides.length - 1);
+        renderNextPreview(churchName, { ...live, mode: 'slide', slides, slideIndex: programPreviewIndex }, selectedProgramItem.label);
+        document.getElementById('programPreviewCount').textContent = `${programPreviewIndex + 1} / ${slides.length}`;
+        document.getElementById('programPreviewPrev').disabled = programPreviewIndex === 0;
+        document.getElementById('programPreviewNext').disabled = programPreviewIndex === slides.length - 1;
+        return;
+      }
       const current = live.slides[live.slideIndex];
       if (live.mode === 'slide' && live.bibleReading && current?.bibleVerse) {
         if (biblePreview?.current !== current) {
@@ -83,7 +104,7 @@
             pending.slide = slide;
           }).catch(() => {}).finally(() => {
             pending.ready = true;
-            if (biblePreview === pending) renderLivePreview(state.live, state.churchName);
+            if (biblePreview === pending) renderSecondaryPreview();
           });
         }
         const next = biblePreview.slide;
@@ -104,6 +125,7 @@
       desktop.sendLiveUpdate(livePayload());
       renderLivePreview(state.live, state.churchName);
       updateExternalControls();
+      refreshAnnouncementDraft();
       if (!document.getElementById('projectorScreen').classList.contains('hidden')) {
         renderProjectorStage(state.live, state.churchName);
       }
@@ -118,6 +140,7 @@
       const leavePowerPoint = powerPointActive || currentPowerPoint();
       externalSlideFinished = mode === 'standby' && Boolean(currentPowerPoint() || currentYouTube());
       state.live.mode = mode;
+      clearProgramPreview();
       broadcastLiveState();
       if (leaveYouTube) desktop.stopBraveAndProject(livePayload());
       else if (leavePowerPoint) desktop.openProjector(livePayload());
@@ -185,6 +208,7 @@
     }
 
     function projectSlides(slides, startIndex = 0, { bibleReading = false } = {}) {
+      clearProgramPreview();
       const leavingYouTube = Boolean(currentYouTube());
       externalSlideFinished = false;
       state.live.mode = 'slide';
@@ -196,6 +220,7 @@
     }
 
     async function moveProjection(direction) {
+      clearProgramPreview();
       if (powerPointActive) {
         desktop.movePowerPoint(direction);
         return;
@@ -248,7 +273,114 @@
         handle.setAttribute('aria-hidden', 'true');
         handle.textContent = '⠿';
         row.firstElementChild.prepend(handle);
+        const title = row.querySelector('p');
+        const previewButton = document.createElement('button');
+        previewButton.type = 'button';
+        previewButton.className = `${title.className} text-left hover:text-amber-300`;
+        previewButton.textContent = title.textContent;
+        previewButton.dataset.action = 'preview-queue';
+        previewButton.dataset.idx = index;
+        previewButton.title = 'Ver elemento en vista previa';
+        title.replaceWith(previewButton);
       });
+      if (selectedProgramItem && !queue.includes(selectedProgramItem)) selectedProgramItem = null;
+      markProgramPreview();
+      renderSecondaryPreview();
+      updateSavedProgramButtons();
+    }
+
+    function markProgramPreview() {
+      for (const row of document.querySelectorAll('#serviceQueueList [data-queue-index]')) {
+        const selected = state.serviceQueue[Number(row.dataset.queueIndex)] === selectedProgramItem;
+        row.classList.toggle('queue-preview-selected', selected);
+        row.querySelector('[data-action="preview-queue"]').setAttribute('aria-pressed', String(selected));
+      }
+    }
+
+    function selectProgramPreview(item) {
+      selectedProgramItem = item;
+      programPreviewIndex = 0;
+      markProgramPreview();
+      renderSecondaryPreview();
+    }
+
+    function clearProgramPreview() {
+      if (selectedProgramItem) selectProgramPreview(null);
+    }
+
+    function updateSavedProgramButtons() {
+      const select = document.getElementById('savedProgramSelect');
+      const busy = document.getElementById('saveProgramForm').dataset.busy === 'true';
+      document.getElementById('btnLoadProgram').disabled = busy || !select.value;
+      document.getElementById('btnDeleteProgram').disabled = busy || !select.value;
+      document.getElementById('btnSaveProgram').disabled = busy || !state.serviceQueue.length;
+      select.disabled = busy;
+    }
+
+    function bindSavedPrograms() {
+      const select = document.getElementById('savedProgramSelect');
+      const name = document.getElementById('programName');
+      const form = document.getElementById('saveProgramForm');
+      const selection = () => state.savedPrograms.find(program => program.id === select.value);
+      function render(id = select.value) {
+        select.replaceChildren(new Option('Elegir programa…', ''), ...[...state.savedPrograms].sort((a, b) => a.name.localeCompare(b.name, 'es')).map(program => new Option(program.name, program.id)));
+        select.value = state.savedPrograms.some(program => program.id === id) ? id : '';
+        updateSavedProgramButtons();
+      }
+      function busy(value) {
+        form.dataset.busy = String(value);
+        updateSavedProgramButtons();
+      }
+      select.addEventListener('change', () => {
+        name.value = selection()?.name || '';
+        updateSavedProgramButtons();
+      });
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const title = name.value.trim();
+        if (!title || form.dataset.busy === 'true') return;
+        const items = savableProgramItems();
+        if (!items.length) return showToast('No hay contenido que se pueda guardar. Los videos locales y las presentaciones son temporales.', 'error');
+        const existing = state.savedPrograms.find(program => program.name.toLocaleLowerCase('es') === title.toLocaleLowerCase('es'));
+        const skipped = state.serviceQueue.length - items.length;
+        if ((existing || skipped) && !window.confirm(`${existing ? `¿Reemplazar el programa «${existing.name}»? ` : ''}${skipped ? `Los ${skipped} elementos temporales no se guardarán. ` : ''}¿Continuar?`)) return;
+        busy(true);
+        try {
+          const program = await saveNamedProgram(title, existing);
+          if (!program) return showToast('No se pudo guardar el programa.', 'error');
+          render(program.id);
+          name.value = program.name;
+          showToast('Programa guardado.', 'success');
+        } finally { busy(false); }
+      });
+      document.getElementById('btnLoadProgram').addEventListener('click', async () => {
+        const program = selection();
+        if (!program || form.dataset.busy === 'true') return;
+        if (state.serviceQueue.length && !window.confirm(`¿Cargar «${program.name}» y reemplazar el programa actual?`)) return;
+        busy(true);
+        try {
+          const items = await loadNamedProgram(program);
+          if (!items.length) return showToast('No se encontró contenido disponible en este programa.', 'error');
+          state.serviceQueue = items;
+          state.live.includeProgramWelcome = document.getElementById('includeProgramWelcome').checked = program.welcome;
+          state.live.includeProgramClosing = document.getElementById('includeProgramClosing').checked = program.closing;
+          saveLiveState();
+          updateProgram();
+          showToast(items.length === program.items.length ? 'Programa cargado.' : 'Programa cargado; algunas fotos ya no están disponibles.', 'info');
+        } finally { busy(false); }
+      });
+      document.getElementById('btnDeleteProgram').addEventListener('click', async () => {
+        const program = selection();
+        if (!program || form.dataset.busy === 'true' || !window.confirm(`¿Borrar el programa guardado «${program.name}»?`)) return;
+        busy(true);
+        try {
+          if (!await deleteNamedProgram(program)) return showToast('No se pudo borrar el programa.', 'error');
+          name.value = '';
+          render('');
+          showToast('Programa borrado.', 'success');
+        } finally { busy(false); }
+      });
+      render();
     }
 
     function moveQueueItem(from, to) {
@@ -450,7 +582,7 @@
     }
 
     function startProgram(index = 0, fromStart = true) {
-      const slides = state.serviceQueue.flatMap(item => item.slides);
+      const slides = state.serviceQueue.flatMap(item => HymnController.withCurrentTiming(item.slides));
       if (!slides.length) return;
       const welcome = fromStart && state.live.includeProgramWelcome;
       if (welcome) slides.unshift(programCard('welcome'));
@@ -700,6 +832,7 @@
         broadcastLiveState();
       });
       bindProjectionControls();
+      bindSavedPrograms();
 
       document.getElementById('churchNameLabel').textContent = state.churchName;
       updateBibleDbStatus(state.bibles);
@@ -884,6 +1017,7 @@
           btn.setAttribute('aria-current', 'true');
           document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
           document.getElementById(`tab-${target}`).classList.remove('hidden');
+          if (target === 'announcements') refreshAnnouncementDraft();
         });
       });
 
@@ -916,6 +1050,9 @@
       const annForm = document.getElementById('textAnnouncementForm');
       const annPreview = document.getElementById('annColorPreview');
       const annSwatch = document.getElementById('annColorSwatch');
+      const titleSize = document.getElementById('annTitleSize');
+      const bodySize = document.getElementById('annBodySize');
+      const overflowNote = document.getElementById('annPreviewOverflow');
       function readAnnouncement() {
         return {
           type: 'text',
@@ -923,12 +1060,26 @@
           schedule: document.getElementById('annSchedule').value.trim(),
           title: document.getElementById('annTitle').value.trim(),
           body: document.getElementById('annBody').value.trim(),
-          theme: document.getElementById('annTheme').value
+          theme: document.getElementById('annTheme').value,
+          titleFontPercent: Number(titleSize.value),
+          bodyFontPercent: Number(bodySize.value)
         };
       }
       function previewAnnouncement() {
-        renderAnnouncementDraft(annPreview, annSwatch, readAnnouncement(), state.churchName);
+        document.getElementById('annTitleSizeValue').textContent = `${titleSize.value}%`;
+        document.getElementById('annBodySizeValue').textContent = `${bodySize.value}%`;
+        document.getElementById('annPreviewBackgroundNote').classList.toggle('hidden', !state.live.background);
+        renderAnnouncementDraft(annPreview, annSwatch, readAnnouncement(), state.churchName, state.live);
+        requestAnimationFrame(checkAnnouncementOverflow);
       }
+      function checkAnnouncementOverflow() {
+        const message = annPreview.querySelector('.projection-text-message');
+        overflowNote.classList.toggle('hidden', !message || message.scrollHeight <= message.clientHeight + 1);
+      }
+      refreshAnnouncementDraft = () => {
+        if (!annForm.classList.contains('hidden') && annPreview.clientWidth) previewAnnouncement();
+      };
+      new ResizeObserver(checkAnnouncementOverflow).observe(annPreview);
       document.getElementById('btnToggleNewTextForm').addEventListener('click', () => {
         if (!annForm.classList.toggle('hidden')) previewAnnouncement();
       });
@@ -1090,14 +1241,29 @@
 
       document.getElementById('btnStartProgram').addEventListener('click', () => startProgram());
       bindQueueDrag();
+      document.getElementById('returnToNextPreview').addEventListener('click', clearProgramPreview);
+      for (const [id, direction] of [['programPreviewPrev', -1], ['programPreviewNext', 1]]) {
+        document.getElementById(id).addEventListener('click', () => {
+          const index = programPreviewIndex + direction;
+          if (!selectedProgramItem?.slides[index]) return;
+          programPreviewIndex = index;
+          renderSecondaryPreview();
+        });
+      }
       document.getElementById('serviceQueueList').addEventListener('click', event => {
         const button = event.target.closest('button[data-action]');
-        if (!button) return;
+        if (!button) {
+          const row = event.target.closest('[data-queue-index]');
+          if (row && !event.target.closest('.queue-drag-handle')) selectProgramPreview(state.serviceQueue[Number(row.dataset.queueIndex)]);
+          return;
+        }
         const index = Number(button.dataset.idx);
         const item = state.serviceQueue[index];
         if (!item) return;
         const action = button.dataset.action;
-        if (action === 'project-queue') {
+        if (action === 'preview-queue') {
+          selectProgramPreview(item);
+        } else if (action === 'project-queue') {
           startProgram(index, false);
         } else if (action === 'remove-queue') {
           state.serviceQueue.splice(index, 1);

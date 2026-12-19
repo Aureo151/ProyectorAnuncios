@@ -10,26 +10,28 @@ internal sealed partial class HymnLibrary(string root, IReadOnlyDictionary<int, 
     internal string Root { get; } = root;
     internal IReadOnlyDictionary<int, Hymn> Hymns { get; } = hymns;
 
-    internal int[]? GetTimes(Hymn hymn, bool withAudio, string catalogFile)
+    private readonly Dictionary<int, int[]> timingCatalog = [];
+    internal int TimedHymns => timingCatalog.Count;
+    internal int HymnsWithAudio => Hymns.Values.Count(hymn => hymn.Slides.Length > 1 && (hymn.Instrumental is not null || hymn.Sung is not null));
+
+    internal void RefreshTimingCatalog(string catalogFile)
     {
-        if (!withAudio) return null;
-        string file = Path.Combine(Root, "Tiempos.json");
-        if (!File.Exists(file)) file = catalogFile;
-        if (!File.Exists(file)) return null;
-        try
+        timingCatalog.Clear();
+        if (HymnsWithAudio == 0) return;
+        foreach (string file in HymnTimingDiscovery.FindFiles(Root, catalogFile).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (new FileInfo(file).Length > 1024 * 1024) return null;
-            using var document = JsonDocument.Parse(File.ReadAllText(file));
-            if (document.RootElement.ValueKind != JsonValueKind.Object ||
-                !document.RootElement.TryGetProperty(hymn.Number.ToString(CultureInfo.InvariantCulture), out var times) ||
-                times.ValueKind != JsonValueKind.Array || times.GetArrayLength() != hymn.Slides.Length - 1)
-                return null;
-            return ReadCues(times);
+            foreach (var (number, cues) in HymnTimingDiscovery.ReadFile(file))
+            {
+                if (Hymns.TryGetValue(number, out var hymn) && hymn.Slides.Length == cues.Length && cues.Length > 1 &&
+                    (hymn.Instrumental is not null || hymn.Sung is not null))
+                    timingCatalog.TryAdd(number, cues);
+            }
+            if (TimedHymns == HymnsWithAudio) break;
         }
-        catch (JsonException) { return null; }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
     }
+
+    internal int[]? GetTimes(Hymn hymn, bool withAudio) => !withAudio ? null :
+        hymn.Slides.Length == 1 ? [0] : timingCatalog.GetValueOrDefault(hymn.Number);
 
     internal static int ImportTimingCatalog(string source, string destination)
     {
@@ -66,7 +68,7 @@ internal sealed partial class HymnLibrary(string root, IReadOnlyDictionary<int, 
         }
     }
 
-    private static int[]? ReadCues(JsonElement times)
+    internal static int[]? ReadCues(JsonElement times)
     {
         if (times.ValueKind != JsonValueKind.Array || times.GetArrayLength() > 255) return null;
         int[] cues = new int[times.GetArrayLength() + 1];

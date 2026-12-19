@@ -208,11 +208,15 @@ internal sealed class DesktopWindow : Form
             case "load-hymn-library":
                 if (File.Exists(HymnFolderPreference)) await LoadHymnsAsync(File.ReadAllText(HymnFolderPreference));
                 break;
+            case "refresh-hymn-times":
+                if (hymnLibrary is not null) await LoadHymnsAsync(hymnLibrary.Root);
+                break;
             case "pick-hymn-times":
                 if (ChooseFile("Importar tiempos del Himnario", "Catálogo de tiempos", [".json"]) is { } times)
                 {
                     int count = HymnLibrary.ImportTimingCatalog(times, HymnTimingCatalogPath);
-                    SendNotice($"Tiempos importados para {count} himnos. Vuelve a añadir los himnos que ya estaban en el programa para aplicar los tiempos nuevos.");
+                    if (hymnLibrary is not null) await LoadHymnsAsync(hymnLibrary.Root);
+                    SendNotice($"Tiempos importados para {count} himnos.");
                 }
                 break;
             case "pick-hymn-library":
@@ -277,7 +281,12 @@ internal sealed class DesktopWindow : Form
         Send(panel, new { type = "DESKTOP_HYMN_BUSY", busy = true });
         try
         {
-            var library = await Task.Run(() => HymnLibrary.Load(path));
+            var library = await Task.Run(() =>
+            {
+                var loaded = HymnLibrary.Load(path);
+                loaded.RefreshTimingCatalog(HymnTimingCatalogPath);
+                return loaded;
+            });
             if (IsDisposed) return;
             File.WriteAllText(HymnFolderPreference, library.Root);
             hymnLibrary = library;
@@ -285,10 +294,14 @@ internal sealed class DesktopWindow : Form
             {
                 type = "DESKTOP_HYMN_LIBRARY",
                 path = library.Root,
+                timedHymns = library.TimedHymns,
+                hymnsWithAudio = library.HymnsWithAudio,
                 hymns = library.Hymns.Values.Select(hymn => new
                 {
                     number = hymn.Number, title = hymn.Title,
-                    instrumental = hymn.Instrumental is not null, sung = hymn.Sung is not null
+                    instrumental = hymn.Instrumental is not null, sung = hymn.Sung is not null,
+                    firstSlideUrl = new Uri(hymn.Slides[0]).AbsoluteUri,
+                    cueTimes = library.GetTimes(hymn, true)
                 })
             });
         }
@@ -317,7 +330,7 @@ internal sealed class DesktopWindow : Form
         string title = $"{number:000} · {hymn.Title}";
         var id = Guid.NewGuid();
         string? audioUrl = audio is null ? null : new Uri(audio).AbsoluteUri;
-        int[]? cues = hymnLibrary.GetTimes(hymn, audio is not null, HymnTimingCatalogPath);
+        int[]? cues = hymnLibrary.GetTimes(hymn, audio is not null);
         Send(panel, new
         {
             type = "DESKTOP_HYMN_SELECTED",

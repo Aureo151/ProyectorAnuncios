@@ -83,9 +83,9 @@ const ProjectorProjectionView = (() => {
         </div>`;
     }
 
-    function buildTitleCard(title, subtitle, live, isMini, tickerHTML) {
+    function buildTitleCard(title, subtitle, live, tickerHTML, scheduleCover = false) {
       const landscape = landscapeClass(live.background);
-      return `<div class="projection-title-card ${landscape || THEMES[live.coverTheme] || THEMES.navy} ${isMini ? 'projection-title-card--mini' : ''} ${tickerHTML ? 'projection-title-card--ticker' : ''}">
+      return `<div class="projection-title-card ${landscape || THEMES[live.coverTheme] || THEMES.navy} ${scheduleCover ? 'projection-title-card--schedule' : ''} ${tickerHTML ? 'projection-title-card--ticker' : ''}">
         <div class="projection-title-content">
           ${churchLogo(welcomeLogo, 'projection-title-logo')}
           <h2>${escapeHtml(title)}</h2>
@@ -108,34 +108,10 @@ const ProjectorProjectionView = (() => {
       const welcome = liveObj.welcomeText || 'Bienvenidos';
       const closing = liveObj.closingText || 'Dios los bendiga';
       if (liveObj.mode === 'closing' || (liveObj.mode === 'slide' && current?.type === 'program-card' && current.kind === 'closing'))
-        return buildTitleCard(closing, churchName, liveObj, isMini, tickerHTML);
+        return buildTitleCard(closing, churchName, liveObj, tickerHTML);
       if (liveObj.mode === 'slide' && current?.type === 'schedule-cover')
-        return buildTitleCard(current.title, current.dateLabel, liveObj, isMini, tickerHTML);
-      if (standby && welcome !== 'Bienvenidos')
-        return buildTitleCard(welcome, churchName, liveObj, isMini, tickerHTML);
-      if (standby && landscape) {
-        return `
-          <div class="projection-welcome ${landscape} ${isMini ? 'projection-welcome--mini' : ''}">
-            ${landscapeLogo(isMini, true, welcomeLogo)}
-            <div>
-              <h2>Bienvenidos</h2>
-              <p>${escapeHtml(churchName)}</p>
-            </div>
-            ${tickerHTML}
-          </div>`;
-      }
-      if (standby) {
-        return `
-          <div class="w-full h-full ${THEMES[liveObj.coverTheme] || THEMES.navy} flex flex-col items-center justify-center text-center p-6 relative overflow-hidden">
-            <div class="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,_#F59E0B_0%,_transparent_65%)]"></div>
-            <div class="${isMini ? 'w-10 h-10 mb-2' : 'w-24 h-24 mb-6'} rounded-full bg-white/10 border border-amber-400/40 flex items-center justify-center shadow-2xl">
-              ${churchLogo(welcomeLogo, isMini ? 'w-6 h-6' : 'w-14 h-14')}
-            </div>
-            <h2 class="${isMini ? 'text-xs' : 'text-5xl md:text-7xl'} font-extrabold text-white tracking-tight max-w-6xl leading-tight">${escapeHtml(churchName)}</h2>
-            <p class="${isMini ? 'text-[9px] mt-1' : 'text-2xl md:text-4xl mt-4'} text-amber-300/95 font-bold tracking-widest uppercase">Bienvenidos</p>
-            ${tickerHTML}
-          </div>`;
-      }
+        return buildTitleCard(current.title, current.dateLabel, liveObj, tickerHTML, true);
+      if (standby) return buildTitleCard(welcome, churchName, liveObj, tickerHTML);
 
       if (liveObj.mode === 'clear') {
         if (landscape) {
@@ -151,8 +127,8 @@ const ProjectorProjectionView = (() => {
       if (current.type === 'schedule') return buildScheduleHTML(current, liveObj, isMini, tickerHTML);
 
       if (current.type === 'hymn' && current.url?.startsWith('file:///')) {
-        return `<div class="projection-photo projection-photo--landscape w-full h-full bg-black flex items-center justify-center relative">
-          <img src="${escapeHtml(current.url)}" alt="${escapeHtml(current.title)}" class="max-w-full max-h-full object-contain" />
+        return `<div class="projection-hymn-media w-full h-full bg-black relative">
+          <img src="${escapeHtml(current.url)}" alt="${escapeHtml(current.title)}" />
           ${tickerHTML}
         </div>`;
       }
@@ -222,39 +198,35 @@ const ProjectorProjectionView = (() => {
       // Anuncio en texto
       const themeClass = landscape || THEMES[current.theme] || THEMES.navy;
       const scaleAnn = liveObj.fontSize === 'sm' ? 0.85 : (liveObj.fontSize === 'lg' ? 1.18 : 1.0);
-      const titleStyle = isMini ? '' : `font-size: clamp(2.8rem, ${(4.8 * scaleAnn).toFixed(2)}vw, 6.2rem); line-height: 1.12;`;
-      const bodyStyle = isMini ? '' : `font-size: clamp(1.75rem, ${(2.9 * scaleAnn).toFixed(2)}vw, 3.8rem); line-height: 1.32;`;
-      const miniBody = { sm: 'text-[9px]', md: 'text-[10px]', lg: 'text-[11px]' }[liveObj.fontSize || 'md'];
-      const hasTickerAnn = !!(liveObj.ticker && liveObj.ticker.enabled && liveObj.ticker.text && liveObj.ticker.text.trim());
+      const fontScale = percent => Math.min(150, Math.max(70, Number(percent) || 100)) / 100 * scaleAnn;
       return `
-        <div class="w-full h-full ${themeClass} flex flex-col justify-between ${isMini ? 'p-4' : (hasTickerAnn ? 'px-8 pt-6 pb-28 md:px-14 md:pt-8 md:pb-36' : 'p-8 md:p-14')} relative overflow-hidden fade-enter">
-          <div class="relative z-10 flex items-center justify-between gap-3">
-            <span class="${isMini ? 'text-[8px] px-1.5 py-0.5' : 'text-lg md:text-2xl px-5 py-1.5'} rounded-full bg-white/10 border border-white/25 text-amber-300 font-bold uppercase tracking-wider">
+        <div class="projection-text-slide ${themeClass} ${tickerHTML ? 'projection-text-slide--ticker' : ''} fade-enter" style="--announcement-title-scale: ${fontScale(current.titleFontPercent)}; --announcement-body-scale: ${fontScale(current.bodyFontPercent)}">
+          <div class="projection-text-content">
+          <div class="projection-text-header">
+            <span class="projection-text-dept rounded-full bg-white/10 border border-white/25 text-amber-300 font-bold uppercase tracking-wider">
               ${escapeHtml(current.dept || 'Anuncio')}
             </span>
-            <div class="flex items-center justify-end gap-2 text-right">
-              ${current.schedule ? `<span class="${isMini ? 'text-[8px]' : 'text-xl md:text-3xl'} text-amber-200 font-bold">${escapeHtml(current.schedule)}</span>` : ''}
-              ${landscape ? landscapeLogo(isMini) : ''}
+            <div class="projection-text-schedule">
+              ${current.schedule ? `<span class="text-amber-200 font-bold">${escapeHtml(current.schedule)}</span>` : ''}
+              ${landscape ? landscapeLogo(false) : ''}
             </div>
           </div>
-          <div class="relative z-10 my-auto text-center space-y-3 md:space-y-6 max-w-[94%] mx-auto">
-            <h2 class="${isMini ? 'text-xs' : ''} font-extrabold text-white tracking-tight drop-shadow-xl" style="${titleStyle}">
-              ${escapeHtml(current.title)}
-            </h2>
-            ${current.body ? `<p class="${isMini ? miniBody : ''} text-slate-100 font-medium max-w-6xl mx-auto drop-shadow" style="${bodyStyle}">${escapeHtml(current.body)}</p>` : ''}
+          <div class="projection-text-message">
+            <h2 class="font-extrabold text-white tracking-tight drop-shadow-xl">${escapeHtml(current.title)}</h2>
+            ${current.body ? `<p class="text-slate-100 font-medium drop-shadow">${escapeHtml(current.body)}</p>` : ''}
           </div>
-          <div class="relative z-10 text-center">
-            <span class="${isMini ? 'text-[7px]' : 'text-sm md:text-lg'} text-white/60 font-semibold tracking-widest uppercase">${escapeHtml(churchName)}</span>
+          <div class="projection-text-footer text-white/80 font-semibold tracking-wider uppercase">${escapeHtml(churchName)}</div>
           </div>
           ${tickerHTML}
         </div>`;
     }
 
-    function renderAnnouncementDraft(preview, swatch, draft, churchName) {
+    function renderAnnouncementDraft(preview, swatch, draft, churchName, live) {
       const slide = { ...draft, title: draft.title || 'Título del anuncio' };
       const theme = THEMES[slide.theme] || THEMES.navy;
       swatch.className = `h-5 w-5 rounded border border-slate-600 ${theme}`;
-      preview.innerHTML = buildSlideHTML({ mode: 'slide', slides: [slide], slideIndex: 0, fontSize: 'md' }, churchName, true);
+      preview.innerHTML = buildSlideHTML({ ...live, mode: 'slide', slides: [slide], slideIndex: 0 }, churchName, false, true);
+      applyCustomBackground(preview, live);
     }
 
     function fitLandscapePhoto(container) {

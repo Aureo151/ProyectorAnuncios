@@ -120,6 +120,19 @@
               </button>
             </div>
             <div class="p-4 sm:p-5">
+              <div class="mb-4 rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-3">
+                <label for="savedProgramSelect" class="block text-sm font-semibold text-slate-200">Programas guardados</label>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="savedProgramSelect" class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"><option value="">Elegir programa…</option></select>
+                  <button id="btnLoadProgram" type="button" disabled class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-40">Cargar</button>
+                  <button id="btnDeleteProgram" type="button" disabled class="rounded-lg border border-slate-700 px-3 py-2 text-sm font-semibold text-rose-300 hover:bg-rose-500/10 disabled:opacity-40">Borrar</button>
+                </div>
+                <form id="saveProgramForm" class="flex flex-wrap items-center gap-2">
+                  <input id="programName" type="text" maxlength="90" required placeholder="Nombre del programa" aria-label="Nombre del programa" class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+                  <button id="btnSaveProgram" type="submit" disabled class="rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40">Guardar programa</button>
+                </form>
+                <p class="text-xs text-slate-400">Las fotos del programa se conservan al guardarlo. Los videos locales y las presentaciones son temporales.</p>
+              </div>
               <div class="mb-4 flex flex-wrap items-center gap-2">
                 <button type="button" data-open-tab="schedule" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">
                   <i data-lucide="calendar-days" class="h-4 w-4 text-amber-300"></i> Agregar itinerario
@@ -134,7 +147,7 @@
                   <i data-lucide="video" class="w-4 h-4 text-amber-300"></i> Videos
                 </button>
               </div>
-              <p class="mb-2 text-xs text-slate-400">Arrastra el icono ⠿ para ordenar el programa.</p>
+              <p class="mb-2 text-xs text-slate-400">Arrastra el icono ⠿ para ordenar el programa. Pulsa un elemento para verlo en vista previa.</p>
               <ol id="serviceQueueList" class="space-y-2" aria-label="Orden de proyección"></ol>
               <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-300">
                 <label class="flex items-center gap-2"><input id="includeProgramWelcome" type="checkbox" class="accent-amber-500"> Iniciar con bienvenida</label>
@@ -212,9 +225,21 @@
                   </select>
                 </label>
               </div>
-              <figure class="max-w-sm space-y-1.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+                <label for="annTitleSize" class="space-y-1.5">
+                  <span class="flex justify-between gap-2 text-xs font-medium text-slate-300">Tamaño del título <output id="annTitleSizeValue" for="annTitleSize" class="font-semibold text-amber-300">100%</output></span>
+                  <input id="annTitleSize" type="range" min="70" max="150" step="5" value="100" class="w-full accent-amber-500" />
+                </label>
+                <label for="annBodySize" class="space-y-1.5">
+                  <span class="flex justify-between gap-2 text-xs font-medium text-slate-300">Tamaño del mensaje <output id="annBodySizeValue" for="annBodySize" class="font-semibold text-amber-300">100%</output></span>
+                  <input id="annBodySize" type="range" min="70" max="150" step="5" value="100" class="w-full accent-amber-500" />
+                </label>
+              </div>
+              <figure class="max-w-2xl space-y-1.5">
                 <figcaption class="text-xs font-medium text-slate-400">Vista previa del anuncio</figcaption>
                 <div id="annColorPreview" class="aspect-video overflow-hidden rounded-lg border border-slate-700 bg-slate-900"></div>
+                <p id="annPreviewBackgroundNote" class="hidden text-xs text-slate-400">Se está usando el fondo de proyección seleccionado.</p>
+                <p id="annPreviewOverflow" class="hidden text-xs text-amber-300">El texto supera el espacio disponible. Reduce su tamaño para que se vea completo.</p>
               </figure>
               <div class="flex flex-wrap justify-end gap-2">
                 <button id="btnCancelAnnForm" type="button" class="px-3 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800">Cancelar</button>
@@ -395,9 +420,11 @@
             <h2 id="hymnalTitle" class="text-base font-semibold text-white">Himnario</h2>
             <div class="flex flex-wrap items-center gap-2">
               <button id="pickHymnLibrary" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">Vincular carpeta del Himnario</button>
+              <button id="refreshHymnTimes" type="button" disabled class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-40">Buscar tiempos</button>
               <button id="pickHymnTimes" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">Importar tiempos</button>
               <p id="hymnLibraryStatus" class="break-all text-xs text-slate-300" role="status">Elige la carpeta que contiene Letra y Musica.</p>
             </div>
+            <p id="hymnTimingStatus" class="text-xs text-slate-300" role="status">Los tiempos se buscan automáticamente al vincular la biblioteca.</p>
             <fieldset id="hymnSelectionFields" class="space-y-3 text-sm" disabled>
               <label for="hymnSearch" class="block text-xs font-semibold text-slate-300">Buscar por número o título</label>
               <input id="hymnSearch" type="search" placeholder="Ej. 15 o el título del himno" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white">
@@ -545,13 +572,21 @@
             <span id="liveStatusLabel" class="font-medium text-amber-300">Espera</span>
             <span id="slideCounterLabel" class="font-medium text-slate-300 tabular-nums">1 / 1</span>
           </div>
-          <div class="grid grid-cols-2 items-center gap-3 rounded-xl border border-slate-700 bg-slate-950/60 p-2">
+          <div id="secondaryPreviewPanel" class="grid grid-cols-2 items-center gap-3 rounded-xl border border-slate-700 bg-slate-950/60 p-2">
             <div class="aspect-video overflow-hidden rounded-lg border border-slate-700 bg-black">
               <div id="nextMiniPreview" class="h-full w-full overflow-hidden" aria-hidden="true"></div>
             </div>
             <div class="min-w-0">
-              <p class="text-xs font-semibold text-amber-300">Siguiente diapositiva</p>
+              <p id="nextPreviewHeading" class="text-xs font-semibold text-amber-300">Siguiente diapositiva</p>
               <p id="nextPreviewLabel" class="mt-1 break-words text-xs text-slate-300">Sin proyección en curso</p>
+              <div id="programPreviewControls" class="hidden mt-2 space-y-2">
+                <div class="flex flex-wrap items-center gap-1">
+                  <button id="programPreviewPrev" type="button" aria-label="Vista previa anterior" class="rounded bg-slate-800 px-2 py-1 text-sm hover:bg-slate-700 disabled:opacity-40">←</button>
+                  <span id="programPreviewCount" class="text-xs tabular-nums text-slate-400"></span>
+                  <button id="programPreviewNext" type="button" aria-label="Vista previa siguiente" class="rounded bg-slate-800 px-2 py-1 text-sm hover:bg-slate-700 disabled:opacity-40">→</button>
+                </div>
+                <button id="returnToNextPreview" type="button" class="text-xs font-semibold text-amber-300 hover:underline">Ver siguiente</button>
+              </div>
             </div>
           </div>
 

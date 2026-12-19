@@ -13,7 +13,7 @@ const ProjectorModel = (() => {
 
     // ==================== INDEXEDDB PARA FOTOS Y BIBLIAS ====================
     const DB_NAME = 'IASD_Proyector_DB';
-    const DB_VERSION = 2;
+    const DB_VERSION = 3;
     let idb = null;
 
     function openIDB() {
@@ -25,6 +25,8 @@ const ProjectorModel = (() => {
             if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
             if (!db.objectStoreNames.contains('bibles')) db.createObjectStore('bibles', { keyPath: 'version' });
             if (!db.objectStoreNames.contains('backgrounds')) db.createObjectStore('backgrounds', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('programs')) db.createObjectStore('programs', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('programPhotos')) db.createObjectStore('programPhotos', { keyPath: 'id' });
           };
           req.onsuccess = (e) => { idb = e.target.result; resolve(idb); };
           req.onerror = () => resolve(null);
@@ -194,6 +196,7 @@ const ProjectorModel = (() => {
       photos: [],
       backgrounds: [],
       serviceQueue: safeStorageGet('iasd_service_queue', []),
+      savedPrograms: [],
       bibles: { RV1960: null, NVI: null }, // biblias completas si se descargaron/importaron
       bibleVersion: 'RV1960',
       currentBibleResults: [],
@@ -444,8 +447,13 @@ const ProjectorModel = (() => {
       return ['video', 'presentation', 'powerpoint'].includes(slide.type);
     }
 
+    function savedProgramPhotoIds(programs = state.savedPrograms) {
+      return new Set(programs.flatMap(program => program.items.flatMap(item => item.slides.filter(slide => slide.type === 'photo').map(slide => slide.id))));
+    }
+
     function persistedSlideReferences() {
-      const ids = new Set(state.photos.filter(photo => photo.retained).map(photo => photo.id));
+      const ids = savedProgramPhotoIds();
+      for (const photo of state.photos.filter(photo => photo.retained)) ids.add(photo.id);
       // Stored playlists reference IndexedDB instead of storing a second copy of each image.
       return slide => isSessionMedia(slide) ? null : slide.type !== 'photo' ? slide
         : ids.has(slide.id) ? { type: 'photo', id: slide.id } : null;
@@ -454,6 +462,20 @@ const ProjectorModel = (() => {
     function restorePhotos(photos) {
       const byId = new Map(photos.map(photo => [photo.id, photo]));
       return slide => slide.type === 'photo' ? byId.get(slide.id) : slide;
+    }
+
+    async function getProgramPhotos(slides) {
+      const ids = [...new Set(slides.filter(slide => slide.type === 'photo').map(slide => slide.id))];
+      if (!idb || !ids.length) return [];
+      try {
+        const store = idb.transaction('programPhotos', 'readonly').objectStore('programPhotos');
+        const photos = await Promise.all(ids.map(id => new Promise(resolve => {
+          const request = store.get(id);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => resolve(null);
+        })));
+        return photos.filter(Boolean);
+      } catch { return []; }
     }
 
     function mapProgram(queue, mapSlide) {
@@ -507,7 +529,7 @@ const ProjectorModel = (() => {
     async function restoreStoredLive(live) {
       if (live.slides.some(slide => slide.type === 'photo') || live.background?.startsWith('custom-')) {
         if (!idb) await openIDB();
-        if (live.slides.some(slide => slide.type === 'photo')) live = mapLive(live, restorePhotos(await idbGetAll('photos')));
+        if (live.slides.some(slide => slide.type === 'photo')) live = mapLive(live, restorePhotos([...(await idbGetAll('photos')), ...(await getProgramPhotos(live.slides))]));
         if (live.background?.startsWith('custom-')) restoreBackground(live, await idbGetAll('backgrounds'));
       }
       return reviseScheduleInLive(live);
@@ -515,12 +537,14 @@ const ProjectorModel = (() => {
 
     async function loadLibrary() {
       await openIDB();
+      state.savedPrograms = await idbGetAll('programs');
       const savedPhotos = await idbGetAll('photos', null);
       if (savedPhotos) {
         state.photos = savedPhotos.map(photo => ({ ...photo, retained: true }));
-        const restore = restorePhotos(state.photos);
         const storedQueue = safeStorageGet('iasd_service_queue', state.serviceQueue);
         const storedLive = safeStorageGet('iasd_live_state', state.live);
+        const programPhotos = await getProgramPhotos([...storedQueue.flatMap(item => item.slides), ...storedLive.slides]);
+        const restore = restorePhotos([...state.photos, ...programPhotos]);
         state.serviceQueue = mapProgram(storedQueue, restore);
         state.live = mapLive(storedLive, restore);
 
@@ -547,6 +571,53 @@ const ProjectorModel = (() => {
       }
       state.backgrounds = await idbGetAll('backgrounds');
       restoreBackground(state.live, state.backgrounds);
+    }
+
+    function savableProgramItems() {
+      return mapProgram(state.serviceQueue, slide => isSessionMedia(slide) ? null : slide.type === 'photo' ? { type: 'photo', id: slide.id } : slide);
+    }
+
+    function updateSavedPrograms(programs, program, photos = []) {
+      return new Promise(resolve => {
+        if (!idb) return resolve(false);
+        try {
+          const tx = idb.transaction(['programs', 'programPhotos'], 'readwrite');
+          const entries = tx.objectStore('programs');
+          const images = tx.objectStore('programPhotos');
+          if (programs.includes(program)) entries.put(program);
+          else entries.delete(program.id);
+          for (const photo of photos) images.put(photo);
+          const remaining = savedProgramPhotoIds(programs);
+          for (const id of savedProgramPhotoIds()) if (!remaining.has(id)) images.delete(id);
+          tx.oncomplete = () => {
+            state.savedPrograms = programs;
+            saveServiceQueue();
+            saveLiveState();
+            resolve(true);
+          };
+          tx.onabort = tx.onerror = () => resolve(false);
+        } catch { resolve(false); }
+      });
+    }
+
+    async function saveNamedProgram(name, existing) {
+      const items = savableProgramItems();
+      if (!items.length) return false;
+      const program = { id: existing?.id || crypto.randomUUID(), name, items: structuredClone(items),
+        welcome: Boolean(state.live.includeProgramWelcome), closing: state.live.includeProgramClosing !== false };
+      const photos = [...new Map(state.serviceQueue.flatMap(item => item.slides).filter(slide => slide.type === 'photo' && slide.dataUrl).map(photo => [photo.id, photo])).values()];
+      const programs = [...state.savedPrograms.filter(item => item.id !== program.id), program];
+      return await updateSavedPrograms(programs, program, photos) ? program : null;
+    }
+
+    async function loadNamedProgram(program) {
+      const photos = await getProgramPhotos(program.items.flatMap(item => item.slides));
+      const items = mapProgram(structuredClone(program.items), restorePhotos([...state.photos, ...photos]));
+      return items.map(item => ({ ...item, slides: reviseScheduleSlides(item.slides).slides }));
+    }
+
+    function deleteNamedProgram(program) {
+      return updateSavedPrograms(state.savedPrograms.filter(item => item.id !== program.id), program);
     }
 
     function restoreBackground(live, backgrounds) {
@@ -610,7 +681,9 @@ const ProjectorModel = (() => {
       photoSession++;
       const temporary = new Set(state.photos.filter(photo => !photo.retained).map(photo => photo.id));
       if (!temporary.size) return false;
-      removePhotos(photo => temporary.has(photo.id));
+      const saved = savedProgramPhotoIds();
+      removePhotos(photo => temporary.has(photo.id) && !saved.has(photo.id));
+      state.photos = state.photos.filter(photo => !temporary.has(photo.id));
       return true;
     }
 
@@ -666,6 +739,7 @@ const ProjectorModel = (() => {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
       saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName, setYouTubeOptions,
-      withScheduleCovers, selectBackground, addBackground, removeBackground
+      withScheduleCovers, selectBackground, addBackground, removeBackground,
+      savableProgramItems, saveNamedProgram, loadNamedProgram, deleteNamedProgram
     };
 })();

@@ -2,7 +2,7 @@
 
 El proyecto de escritorio está en esta carpeta. Requiere Windows, el SDK de .NET 10 y Microsoft Edge WebView2 Runtime.
 
-[Descargar el instalador 1.2.1 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.1/Proyector-Anuncios-Windows-x64-1.2.1.msi)
+[Descargar el instalador 1.2.2 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.2/Proyector-Anuncios-Windows-x64-1.2.2.msi)
 
 Desde la raíz del repositorio, abre PowerShell y ejecuta:
 
@@ -19,7 +19,7 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 Instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.2.1
+    .\desktop\installer\Build-Installer.ps1 -Version 1.2.2
 
 El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
 
@@ -40,6 +40,10 @@ Desde **Buscar actualizaciones**, la app consulta las publicaciones de GitHub co
 En **Vista previa** puedes revisar contenido en grande en pantalla 1. Usa las flechas para recorrerlo y Esc para volver al panel. Las fotos horizontales aprovechan el espacio disponible sobre la cintilla sin recortes.
 
 En **Programa del sábado**, arrastra el icono de cada elemento para cambiar su posición. Puedes marcar la bienvenida al inicio y la despedida al final. Al proyectar un itinerario, aparece primero la portada **Anuncios Iglesia Zona 6**. En **Ajustes de proyección**, elige los mensajes, los colores o los fondos y usa **Fin del programa** para mostrar una despedida en cualquier momento.
+
+Escribe un nombre y pulsa **Guardar programa** para conservar el orden, las fotos y el contenido compatible. Desde **Programas guardados**, selecciona un programa y pulsa **Cargar** o **Borrar**. Los videos locales y las presentaciones duran solo la sesión. Al pulsar un elemento del programa, su vista previa aparece en el monitor secundario del panel. Usa **Ver siguiente** para volver al monitor de la próxima diapositiva.
+
+En **Nuevo Anuncio Texto**, ajusta independientemente el tamaño del título y del mensaje. La vista previa utiliza el mismo diseño, fondo y cintilla de la proyección. Si el texto supera el espacio de la diapositiva, el formulario muestra un aviso para que puedas ajustar el tamaño.
 
 El panel muestra la siguiente diapositiva del contenido en curso. Para presentaciones abiertas en PowerPoint, indica el contenido que seguirá en el programa. Las teclas izquierda y derecha y Re Pág y Av Pág cambian de diapositiva; Espacio permite avanzar cuando no estás editando o usando otro control. PowerPoint recibe las teclas al comenzar la presentación en pantalla 2.
 
@@ -63,10 +67,10 @@ Usa **Cerrar video** para volver a **Bienvenidos**. Si estabas proyectando desde
 ## Himnario
 
 1. En **Himnario → Vincular carpeta del Himnario**, elige la carpeta local que contiene `Letra` y `Musica`. Los archivos se leen desde esa carpeta.
-2. Para el avance automático, usa **Importar tiempos** y elige un archivo JSON compatible. El archivo asocia cada número de himno con las marcas de cambio en milisegundos, por ejemplo `{"1":[24000,62000,98000]}`. También puedes guardar el archivo como `Tiempos.json` dentro de la carpeta de la biblioteca. Se necesita una marca por cada cambio de lámina.
+2. Al vincular la biblioteca, la app busca automáticamente un catálogo `Tiempos.json` y los tiempos de la instalación del Himnario original. **Buscar tiempos** repite la búsqueda. Si hace falta, **Importar tiempos** acepta un JSON con las marcas de cambio en milisegundos, por ejemplo `{"1":[24000,62000,98000]}`. Se necesita una marca por cada cambio de lámina.
 3. Busca por número o título y elige **Solo letra**, **Instrumental** o **Cantado**. Pulsa **Proyectar** o **Añadir al programa**. **Silenciar audio** viene activado.
 
-Con una pista y tiempos compatibles, el audio hace avanzar las láminas. Si faltan los tiempos o la cantidad no coincide, puedes avanzar a mano. Si ya habías añadido un himno al programa, vuelve a añadirlo después de importar sus tiempos.
+Con una pista y tiempos compatibles, el audio hace avanzar las láminas, incluso al iniciar un programa guardado de la misma biblioteca. Si faltan tiempos o la cantidad no coincide, puedes avanzar a mano. Las láminas se ajustan a toda el área de proyección, incluida la pantalla panorámica, y la cintilla queda debajo de la letra.
 
 ## Colaborar
 

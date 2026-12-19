@@ -1,10 +1,22 @@
 const HymnController = (() => {
     'use strict';
 
+    let timings = new Map();
+
+    function withCurrentTiming(slides) {
+      const first = slides[0];
+      if (first?.type !== 'hymn' || !first.audioUrl) return slides;
+      const cues = timings.get(first.url);
+      if (!Array.isArray(cues) || cues.length !== slides.length || !slides.every(slide => slide.type === 'hymn' && slide.id === first.id && slide.audioUrl === first.audioUrl)) return slides;
+      return slides.map((slide, index) => ({ ...slide, cueMs: cues[index] }));
+    }
+
     function init(desktop, { project, queue, muted, setMuted }) {
       const get = id => document.getElementById(id);
       const pick = get('pickHymnLibrary');
       const status = get('hymnLibraryStatus');
+      const timingStatus = get('hymnTimingStatus');
+      const refresh = get('refreshHymnTimes');
       const fields = get('hymnSelectionFields');
       const search = get('hymnSearch');
       const list = get('hymnList');
@@ -45,15 +57,22 @@ const HymnController = (() => {
       }
 
       pick.addEventListener('click', desktop.pickHymnLibrary);
+      refresh.addEventListener('click', desktop.refreshHymnTimes);
       get('pickHymnTimes').addEventListener('click', desktop.pickHymnTimes);
       desktop.onHymnBusy(busy => {
         pick.disabled = busy;
+        refresh.disabled = busy || !hymns.length;
+        get('pickHymnTimes').disabled = busy;
         fields.disabled = busy || !hymns.length;
-        status.textContent = busy ? 'Leyendo la biblioteca…' : folder || 'Elige la carpeta que contiene Letra y Musica.';
+        status.textContent = busy ? 'Leyendo la biblioteca y buscando tiempos…' : folder || 'Elige la carpeta que contiene Letra y Musica.';
       });
       desktop.onHymnLibrary(data => {
         hymns = data.hymns.map(hymn => ({ ...hymn, searchTitle: normalize(hymn.title) }));
+        timings = new Map(hymns.filter(hymn => Array.isArray(hymn.cueTimes)).map(hymn => [hymn.firstSlideUrl, hymn.cueTimes]));
         folder = `${hymns.length} himnos · ${data.path}`;
+        timingStatus.textContent = data.hymnsWithAudio === 0 ? 'La biblioteca no contiene himnos con audio que requieran sincronización.'
+          : data.timedHymns ? `Sincronización automática disponible en ${data.timedHymns} de ${data.hymnsWithAudio} himnos con audio.`
+          : 'No se encontraron tiempos compatibles. Puedes importar un archivo de tiempos.';
         pick.textContent = 'Cambiar carpeta';
         filter();
       });
@@ -70,5 +89,5 @@ const HymnController = (() => {
       desktop.loadHymnLibrary();
     }
 
-    return { init };
+    return { init, withCurrentTiming };
 })();
