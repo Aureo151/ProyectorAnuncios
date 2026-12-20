@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ProyectorEscritorio</AssemblyName>
     <ApplicationIcon>branding/proyector.ico</ApplicationIcon>
-    <Version>1.2.3-beta.1</Version>
+    <Version>1.2.3</Version>
   </PropertyGroup>
   <ItemGroup>
     <None Update="branding/proyector.ico" TargetPath="web/assets/proyector.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

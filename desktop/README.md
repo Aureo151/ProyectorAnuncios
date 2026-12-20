@@ -2,15 +2,13 @@
 
 El proyecto de escritorio está en esta carpeta. Requiere Windows, el SDK de .NET 10 y Microsoft Edge WebView2 Runtime.
 
-[Descargar el instalador 1.2.2 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.2/Proyector-Anuncios-Windows-x64-1.2.2.msi)
+[Descargar el instalador 1.2.3 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.3/Proyector-Anuncios-Windows-x64-1.2.3.msi)
 
-## Edición de prueba 1.2.3 beta 1
-
-[Descargar la edición de prueba (.zip)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.3-beta.1/Proyector-Anuncios-Windows-x64-1.2.3-beta.1.zip). Extrae todos los archivos en una carpeta y abre `ProyectorEscritorio.exe`. Usa un perfil de datos independiente de la edición estable. En la prueba puedes preparar un programa, revisar el nuevo panel y vincular tu biblioteca del Himnario.
+## Novedades de 1.2.3
 
 Los ajustes de proyección se organizan en Apariencia, Cintilla y Controles. Los programas guardados y la edición de orden se abren desde la pestaña Programa. Los videos externos continúan con el siguiente elemento del programa al cerrarlos, y las letras de los himnos se precargan para evitar parpadeos entre láminas.
 
-La rama de pruebas es `desktop-preview`. La publicación estable y sus actualizaciones se mantienen en `desktop`. Para generar la copia portable de prueba usa el comando `dotnet publish` de abajo y comprime la carpeta de salida completa.
+La edición estable usa el perfil habitual de la aplicación, conservando los datos guardados al actualizar desde 1.2.2.
 
 Desde la raíz del repositorio, abre PowerShell y ejecuta:
 
@@ -27,7 +25,7 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 En la rama estable `desktop`, instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.2.2
+    .\desktop\installer\Build-Installer.ps1 -Version 1.2.3
 
 El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
 

@@ -2,17 +2,13 @@
 
 ## Instalar la app de Windows
 
-[Descargar el instalador 1.2.2 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.2/Proyector-Anuncios-Windows-x64-1.2.2.msi). Abre el archivo descargado para instalar o actualizar la app.
+[Descargar el instalador 1.2.3 para Windows de 64 bits (.msi)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.3/Proyector-Anuncios-Windows-x64-1.2.3.msi). Abre el archivo descargado para instalar o actualizar la app.
 
 A partir de la versión 1.0.2 puedes usar **Buscar actualizaciones** desde el panel.
 
-## Probar el rediseño de Windows
-
-La [versión 1.2.3 beta 1 (.zip)](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.3-beta.1/Proyector-Anuncios-Windows-x64-1.2.3-beta.1.zip) está disponible para probar el nuevo diseño, la continuidad después de videos de YouTube y presentaciones, y las transiciones de letras del Himnario. Extrae todo el ZIP y abre `ProyectorEscritorio.exe`. La edición de prueba usa su propio perfil local y la versión estable continúa siendo la 1.2.2.
-
-El código experimental está en **desktop-preview**.
-
 El código de la app de Windows está en la rama **desktop**. Consulta la [guía de compilación y colaboración](desktop/README.md).
+
+La versión 1.2.3 incorpora el nuevo panel minimalista, un programa y monitores más compactos, y los ajustes de proyección agrupados. Al cerrar un video de YouTube o terminar una presentación, el programa continúa con el siguiente elemento. Las letras del Himnario se precargan para evitar parpadeos en los cambios de lámina.
 
 La versión 1.2.2 permite guardar, cargar y borrar programas con sus fotos, previsualizar los elementos del programa, ajustar el tamaño de los anuncios de texto y proyectar el Himnario a pantalla completa con detección automática de tiempos. También aumenta el tamaño de letra del panel, la bienvenida y la despedida. Consulta la [guía de proyección en Windows](desktop/README.md#probar-la-proyección).
 
