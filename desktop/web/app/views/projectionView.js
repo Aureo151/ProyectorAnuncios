@@ -103,8 +103,7 @@ const ProjectorProjectionView = (() => {
       const landscape = landscapeClass(liveObj.background);
       const current = liveObj.slides[liveObj.slideIndex];
       const standby = liveObj.mode === 'standby' ||
-        (liveObj.mode === 'slide' && current?.type === 'program-card' && current.kind === 'welcome') ||
-        (!isMini && !isPreview && liveObj.mode === 'slide' && current?.type === 'youtube');
+        (liveObj.mode === 'slide' && current?.type === 'program-card' && current.kind === 'welcome');
       const welcome = liveObj.welcomeText || 'Bienvenidos';
       const closing = liveObj.closingText || 'Dios los bendiga';
       if (liveObj.mode === 'closing' || (liveObj.mode === 'slide' && current?.type === 'program-card' && current.kind === 'closing'))
@@ -112,6 +111,8 @@ const ProjectorProjectionView = (() => {
       if (liveObj.mode === 'slide' && current?.type === 'schedule-cover')
         return buildTitleCard(current.title, current.dateLabel, liveObj, tickerHTML, true);
       if (standby) return buildTitleCard(welcome, churchName, liveObj, tickerHTML);
+      if (!isMini && !isPreview && liveObj.mode === 'slide' && current?.type === 'youtube')
+        return `<div class="w-full h-full bg-black"></div>`;
 
       if (liveObj.mode === 'clear') {
         if (landscape) {
@@ -125,13 +126,6 @@ const ProjectorProjectionView = (() => {
       if (!current) return `<div class="w-full h-full bg-black"></div>`;
 
       if (current.type === 'schedule') return buildScheduleHTML(current, liveObj, isMini, tickerHTML);
-
-      if (current.type === 'hymn' && current.url?.startsWith('file:///')) {
-        return `<div class="projection-hymn-media w-full h-full bg-black relative">
-          <img src="${escapeHtml(current.url)}" alt="${escapeHtml(current.title)}" />
-          ${tickerHTML}
-        </div>`;
-      }
 
       if (current.type === 'presentation' && current.url?.startsWith('file:///')) {
         return `<div class="relative flex h-full w-full items-center justify-center bg-black">
@@ -241,12 +235,81 @@ const ProjectorProjectionView = (() => {
       else photo.addEventListener('load', fit, { once: true });
     }
 
+    const hymnFrames = new WeakMap();
+
+    function preloadHymnImage(frame, url) {
+      if (frame.images.has(url)) return frame.images.get(url);
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+      const ready = image.decode().then(() => image, () => null);
+      frame.images.set(url, ready);
+      return ready;
+    }
+
+    function renderHymnFrame(stage, live, isMini = false, reportError = false) {
+      const slide = live?.slides[live.slideIndex];
+      if (live?.mode !== 'slide' || slide?.type !== 'hymn' || !slide.url?.startsWith('file:///')) {
+        hymnFrames.delete(stage);
+        return false;
+      }
+
+      const key = `${live.playbackRun ?? 0}:${slide.id}`;
+      let frame = hymnFrames.get(stage);
+      if (!frame || frame.key !== key) {
+        const root = document.createElement('div');
+        root.className = 'projection-hymn-media w-full h-full bg-black relative';
+        frame = { key, root, images: new Map(), desired: null, visible: null, revision: 0, ticker: null };
+        hymnFrames.set(stage, frame);
+      }
+
+      const ticker = buildTickerHTML(live, isMini);
+      if (frame.ticker !== ticker) {
+        frame.root.querySelector('.projection-ticker')?.remove();
+        if (ticker) frame.root.insertAdjacentHTML('beforeend', ticker);
+        frame.ticker = ticker;
+      }
+
+      if (frame.desired !== slide.url || (frame.visible && frame.root.parentElement !== stage)) {
+        const revision = ++frame.revision;
+        frame.desired = slide.url;
+        if (frame.visible?.src !== slide.url || frame.root.parentElement !== stage) {
+          preloadHymnImage(frame, slide.url).then(image => {
+            if (hymnFrames.get(stage) !== frame || frame.revision !== revision) return;
+            if (!image) {
+              frame.images.delete(slide.url);
+              frame.desired = null;
+              if (reportError) window.desktopProjection.reportHymnError();
+              return;
+            }
+            image.alt = slide.title || 'Letra del himno';
+            if (frame.visible) frame.visible.replaceWith(image);
+            else frame.root.prepend(image);
+            frame.visible = image;
+            if (frame.root.parentElement !== stage) stage.replaceChildren(frame.root);
+          });
+        }
+      }
+
+      // Keep the current frame and nearby pages decoded for both audio cues and manual navigation.
+      const nearby = new Set([slide.url, frame.visible?.src]);
+      for (const item of live.slides.slice(Math.max(0, live.slideIndex - 1), live.slideIndex + 3)) {
+        if (item.type !== 'hymn' || item.id !== slide.id || !item.url?.startsWith('file:///')) continue;
+        nearby.add(item.url);
+        preloadHymnImage(frame, item.url);
+      }
+      for (const url of frame.images.keys()) if (!nearby.has(url)) frame.images.delete(url);
+      return true;
+    }
+
     function renderLivePreview(live, churchName) {
       const mini = document.getElementById('liveMiniPreview');
       if (!mini) return;
-      mini.innerHTML = buildSlideHTML(live, churchName, true);
-      applyCustomBackground(mini, live);
-      fitLandscapePhoto(mini);
+      if (!renderHymnFrame(mini, live, true)) {
+        mini.innerHTML = buildSlideHTML(live, churchName, true);
+        applyCustomBackground(mini, live);
+        fitLandscapePhoto(mini);
+      }
 
       const statusLabel = document.getElementById('liveStatusLabel');
       const labels = { blackout: 'Pantalla Negra', standby: 'Espera / Logo', closing: 'Fin del programa', clear: 'Solo Fondo', slide: 'En Vivo' };
@@ -267,11 +330,13 @@ const ProjectorProjectionView = (() => {
     function renderNextPreview(churchName, nextLive, message) {
       const preview = document.getElementById('nextMiniPreview');
       const caption = document.getElementById('nextPreviewLabel');
-      preview.innerHTML = nextLive ? buildSlideHTML(nextLive, churchName, true, true)
-        : '<div class="w-full h-full grid place-items-center bg-slate-950 text-slate-500"><span aria-hidden="true">—</span></div>';
-      if (nextLive) {
-        applyCustomBackground(preview, nextLive);
-        fitLandscapePhoto(preview);
+      if (!renderHymnFrame(preview, nextLive, true)) {
+        preview.innerHTML = nextLive ? buildSlideHTML(nextLive, churchName, true, true)
+          : '<div class="w-full h-full grid place-items-center bg-slate-950 text-slate-500"><span aria-hidden="true">—</span></div>';
+        if (nextLive) {
+          applyCustomBackground(preview, nextLive);
+          fitLandscapePhoto(preview);
+        }
       }
       caption.textContent = message;
     }
@@ -281,6 +346,13 @@ const ProjectorProjectionView = (() => {
       if (!stage) return;
       const current = live.slides[live.slideIndex];
       if (!previewStage) syncHymnAudio(live, current);
+      if (live.mode === 'slide' && current?.type === 'hymn' && current.url?.startsWith('file:///')) {
+        delete stage.dataset.video;
+        stage.querySelector('video')?.pause();
+        renderHymnFrame(stage, live, false, !previewStage);
+        return;
+      }
+      hymnFrames.delete(stage);
       if (live.mode === 'slide' && current?.type === 'video' && current.url?.startsWith('file:///')) {
         const key = `${live.playbackRun}:${live.slideIndex}:${current.id}`;
         if (stage.dataset.video === key) return;
@@ -309,9 +381,13 @@ const ProjectorProjectionView = (() => {
       stage.innerHTML = buildSlideHTML(live, churchName, false, Boolean(previewStage));
       applyCustomBackground(stage, live);
       fitLandscapePhoto(stage);
-      if (!previewStage && live.mode === 'slide' && current?.type === 'hymn') {
-        stage.querySelector('img')?.addEventListener('error', window.desktopProjection.reportHymnError, { once: true });
-      }
+    }
+
+    function clearPreviewStage(stage) {
+      hymnFrames.delete(stage);
+      stage.querySelector('video')?.pause();
+      delete stage.dataset.video;
+      stage.replaceChildren();
     }
 
     let hymnPlayback;
@@ -380,5 +456,5 @@ const ProjectorProjectionView = (() => {
       else video.pause();
     }
 
-    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderNextPreview, renderProjectorStage, stopStageHymnAudio, toggleStageVideo };
+    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderNextPreview, renderProjectorStage, clearPreviewStage, stopStageHymnAudio, toggleStageVideo };
 })();

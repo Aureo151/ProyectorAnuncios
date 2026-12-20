@@ -50,7 +50,7 @@
       queueYouTube: url => send('queue-youtube', { url }),
       onYouTubeQueued: callback => listen('DESKTOP_YOUTUBE_QUEUED', data => callback(data.slide)),
       stopBraveAndProject: payload => send('stop-brave-and-project', { payload }),
-      onBraveChanged: callback => listen('DESKTOP_BRAVE', data => callback(data.active, data.inProgram)),
+      onBraveChanged: callback => listen('DESKTOP_BRAVE', data => callback(data.active, data.inProgram, data.endedNaturally)),
       reportVideoError: () => send('video-error')
     };
 })();

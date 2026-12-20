@@ -8,7 +8,7 @@
       withScheduleCovers, selectBackground, addBackground, removeBackground,
       savableProgramItems, saveNamedProgram, loadNamedProgram, deleteNamedProgram
     } = ProjectorModel;
-    const { renderAnnouncementDraft, renderLivePreview: renderCurrentPreview, renderNextPreview, renderProjectorStage } = ProjectorProjectionView;
+    const { renderAnnouncementDraft, renderLivePreview: renderCurrentPreview, renderNextPreview, renderProjectorStage, clearPreviewStage } = ProjectorProjectionView;
     const {
       showToast, renderAnnouncements, renderBibleResults, renderBibleSearchPending,
       renderBibleBooks, renderBibleChapters, updateBibleDbStatus,
@@ -41,6 +41,9 @@
     function updateProjectorConnDot() {
       const connected = outputConnected || braveActive || powerPointActive;
       renderProjectorConnection(connected, desktop);
+      if (state.targetScreen === 'primary' && !braveActive && !powerPointActive) {
+        document.getElementById('targetScreenBadge').textContent = 'Pantalla 1 · Local';
+      }
       document.getElementById('btnCloseDesktopProjector').disabled = !connected;
     }
 
@@ -63,7 +66,7 @@
     function updateExternalControls() {
       const returnButton = document.getElementById('returnFromBrave');
       returnButton.classList.toggle('hidden', !(braveActive || powerPointActive));
-      returnButton.textContent = braveActive ? 'Cerrar video de YouTube' : 'Volver a Bienvenidos';
+      returnButton.textContent = braveActive ? 'Cerrar video de YouTube' : state.live.slides[state.live.slideIndex + 1] ? 'Terminar presentación y continuar' : 'Volver a Bienvenidos';
       document.getElementById('closeYouTubeVideo').classList.toggle('hidden', !braveActive);
       if (braveActive) document.getElementById('liveStatusLabel').textContent = 'YouTube en Brave';
       if (powerPointActive) {
@@ -207,6 +210,21 @@
       }
     }
 
+    function continueAfterExternalSlide() {
+      const leavingYouTube = Boolean(currentYouTube());
+      const live = state.live;
+      if ((!leavingYouTube && !currentPowerPoint()) || !live.slides[live.slideIndex + 1]) return false;
+      clearProgramPreview();
+      externalSlideFinished = false;
+      live.slideIndex++;
+      presentCurrentSlide({ open: true, leavingYouTube });
+      return true;
+    }
+
+    function finishExternalSlide() {
+      if (!continueAfterExternalSlide()) setProjectionMode('standby');
+    }
+
     function projectSlides(slides, startIndex = 0, { bibleReading = false } = {}) {
       clearProgramPreview();
       const leavingYouTube = Boolean(currentYouTube());
@@ -266,13 +284,36 @@
       queue.forEach((item, index) => {
         const row = rows[index];
         row.dataset.queueIndex = index;
+        const main = row.firstElementChild;
+        main.classList.add('queue-item-main');
+        main.firstElementChild.classList.add('queue-item-index');
+        row.lastElementChild.classList.add('queue-item-actions');
         const handle = document.createElement('span');
         handle.draggable = true;
         handle.className = 'queue-drag-handle shrink-0 rounded-md px-1.5 py-1 text-xl leading-none text-slate-400 hover:bg-slate-800 hover:text-amber-300';
         handle.title = 'Arrastra para cambiar el orden';
         handle.setAttribute('aria-hidden', 'true');
         handle.textContent = '⠿';
-        row.firstElementChild.prepend(handle);
+        main.prepend(handle);
+        const thumbnail = document.createElement('span');
+        thumbnail.className = 'queue-item-icon';
+        thumbnail.setAttribute('aria-hidden', 'true');
+        const first = item.slides[0];
+        const source = first?.type === 'photo' ? first.dataUrl : ['hymn', 'presentation'].includes(first?.type) ? first.url : '';
+        if (source) {
+          const image = document.createElement('img');
+          image.src = source;
+          image.alt = '';
+          image.loading = 'lazy';
+          image.draggable = false;
+          thumbnail.append(image);
+        } else {
+          const icons = { text: 'megaphone', bible: 'book-open', schedule: 'calendar-days', 'schedule-cover': 'calendar-days', youtube: 'video', video: 'video', powerpoint: 'presentation', hymn: 'music', photo: 'image', 'program-card': 'sparkles' };
+          const icon = document.createElement('i');
+          icon.setAttribute('data-lucide', icons[first?.type] || 'presentation');
+          thumbnail.append(icon);
+        }
+        handle.after(thumbnail);
         const title = row.querySelector('p');
         const previewButton = document.createElement('button');
         previewButton.type = 'button';
@@ -282,7 +323,12 @@
         previewButton.dataset.idx = index;
         previewButton.title = 'Ver elemento en vista previa';
         title.replaceWith(previewButton);
+        const play = row.querySelector('[data-action="project-queue"]');
+        play.title = 'Empezar aquí';
+        play.setAttribute('aria-label', `Empezar aquí: ${item.label}`);
+        play.innerHTML = '<i data-lucide="play" class="h-4 w-4" aria-hidden="true"></i>';
       });
+      lucide.createIcons();
       if (selectedProgramItem && !queue.includes(selectedProgramItem)) selectedProgramItem = null;
       markProgramPreview();
       renderSecondaryPreview();
@@ -532,9 +578,7 @@
       document.getElementById('closeProjectionPreview').addEventListener('click', () => dialog.close());
       dialog.addEventListener('close', () => {
         if (dialog.open) return;
-        stage.querySelector('video')?.pause();
-        stage.replaceChildren();
-        delete stage.dataset.video;
+        clearPreviewStage(stage);
         preview = sources = null;
         open.focus();
       });
@@ -590,6 +634,40 @@
       const offset = state.serviceQueue.slice(0, index).reduce((total, item) => total + item.slides.length, 0);
       if (carouselTimer) toggleCarousel();
       projectSlides(slides, offset);
+    }
+
+    function showProjectionSettings(category) {
+      const dialog = document.getElementById('projectionSettings');
+      if (category) {
+        for (const button of dialog.querySelectorAll('[data-settings-tab]')) button.setAttribute('aria-pressed', String(button.dataset.settingsTab === category));
+        for (const panel of dialog.querySelectorAll('[data-settings-panel]')) panel.hidden = panel.dataset.settingsPanel !== category;
+      }
+      if (!dialog.open) dialog.show();
+      document.getElementById('btnProjectionSettings').setAttribute('aria-expanded', 'true');
+    }
+
+    function bindOperatorLayout() {
+      const dialog = document.getElementById('projectionSettings');
+      const open = document.getElementById('btnProjectionSettings');
+      const close = document.getElementById('closeProjectionSettings');
+      const header = document.getElementById('operatorHeader');
+      const operator = document.getElementById('operatorApp');
+      new ResizeObserver(() => operator.style.setProperty('--operator-settings-top', `${header.offsetHeight + 12}px`)).observe(header);
+      open.addEventListener('click', () => dialog.open ? dialog.close() : showProjectionSettings('appearance'));
+      close.addEventListener('click', () => dialog.close());
+      dialog.addEventListener('close', () => open.setAttribute('aria-expanded', 'false'));
+      for (const button of dialog.querySelectorAll('[data-settings-tab]')) {
+        button.addEventListener('click', () => showProjectionSettings(button.dataset.settingsTab));
+      }
+      for (const id of ['btnProjectionPreview', 'btnFullscreenLocal']) {
+        document.getElementById(id).addEventListener('click', () => { if (dialog.open) dialog.close(); });
+      }
+      const edit = document.getElementById('btnEditProgram');
+      edit.addEventListener('click', () => {
+        const active = document.getElementById('programPanel').classList.toggle('editing-program');
+        edit.setAttribute('aria-pressed', String(active));
+        edit.querySelector('span').textContent = active ? 'Terminar edición' : 'Editar';
+      });
     }
 
     function bindProjectionControls() {
@@ -681,11 +759,24 @@
       const tickerSpeed = document.getElementById('tickerSpeedSelect');
       const tickerStyle = document.getElementById('tickerStyleSelect');
       const tickerBtn = document.getElementById('btnToggleTicker');
+      const quickTicker = document.getElementById('btnQuickTicker');
+      function renderTickerControls() {
+        const active = Boolean(state.live.ticker.enabled);
+        renderTickerToggle(tickerBtn, active);
+        quickTicker.setAttribute('aria-pressed', String(active));
+        quickTicker.querySelector('span').textContent = active ? 'Ocultar cintilla' : 'Cintilla';
+      }
 
       tickerInput.value = state.live.ticker.text || '';
       tickerSpeed.value = state.live.ticker.speed || '18s';
       tickerStyle.value = state.live.ticker.style || 'gold';
-      renderTickerToggle(tickerBtn, !!state.live.ticker.enabled);
+      renderTickerControls();
+      quickTicker.addEventListener('click', () => {
+        if (!state.live.ticker.enabled && !tickerInput.value.trim()) {
+          showProjectionSettings('ticker');
+          tickerInput.focus();
+        } else tickerBtn.click();
+      });
 
       tickerBtn.addEventListener('click', () => {
         const txt = tickerInput.value.trim();
@@ -694,7 +785,7 @@
         }
         state.live.ticker.text = txt;
         state.live.ticker.enabled = !state.live.ticker.enabled;
-        renderTickerToggle(tickerBtn, !!state.live.ticker.enabled);
+        renderTickerControls();
         broadcastLiveState();
       });
       tickerInput.addEventListener('input', () => {
@@ -832,6 +923,7 @@
         broadcastLiveState();
       });
       bindProjectionControls();
+      bindOperatorLayout();
       bindSavedPrograms();
 
       document.getElementById('churchNameLabel').textContent = state.churchName;
@@ -950,10 +1042,11 @@
         updateProgram();
         showToast('Video de YouTube añadido a Programa del sábado.', 'success');
       });
-      desktop.onBraveChanged((active, inProgram) => {
+      desktop.onBraveChanged((active, inProgram, endedNaturally) => {
         braveActive = active;
         braveButton.disabled = active;
         if (!active) {
+          if (endedNaturally && currentYouTube()) finishExternalSlide();
           updateProjectorConnDot();
           renderLivePreview(state.live, state.churchName);
           const restoreFocus = document.activeElement === closeYouTube;
@@ -978,18 +1071,20 @@
           setTargetScreen('secondary');
           document.getElementById('screenTargetSelect').value = 'secondary';
         } else if ((returnToWelcome || failed) && currentPowerPoint()) {
-          externalSlideFinished = returnToWelcome;
-          state.live.mode = 'standby';
-          broadcastLiveState();
-          if (returnToWelcome) desktop.openProjector(livePayload());
+          if (!returnToWelcome || !continueAfterExternalSlide()) {
+            externalSlideFinished = returnToWelcome;
+            state.live.mode = 'standby';
+            broadcastLiveState();
+            if (returnToWelcome) desktop.openProjector(livePayload());
+          }
         }
         updateProjectorConnDot();
         renderLivePreview(state.live, state.churchName);
         updateExternalControls();
       });
-      returnButton.addEventListener('click', () => setProjectionMode('standby'));
+      returnButton.addEventListener('click', finishExternalSlide);
       closeYouTube.addEventListener('click', () => {
-        if (braveActive) setProjectionMode('standby');
+        if (braveActive) finishExternalSlide();
       });
 
       // Poblar selector de libros
@@ -1017,6 +1112,10 @@
           btn.setAttribute('aria-current', 'true');
           document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
           document.getElementById(`tab-${target}`).classList.remove('hidden');
+          document.getElementById('operatorWorkspace').dataset.activeTab = target;
+          document.getElementById('operatorWork').scrollTop = 0;
+          const settings = document.getElementById('projectionSettings');
+          if (settings.open) settings.close();
           if (target === 'announcements') refreshAnnouncementDraft();
         });
       });
@@ -1270,7 +1369,7 @@
           updateProgram();
           const next = Math.min(index, state.serviceQueue.length - 1);
           const focus = document.querySelector(`#serviceQueueList [data-action="remove-queue"][data-idx="${next}"]`)
-            || document.querySelector('[data-open-tab="schedule"]');
+            || document.getElementById('btnEditProgram');
           focus.focus();
         } else {
           const next = index + (action === 'move-up' ? -1 : 1);
@@ -1283,7 +1382,7 @@
       document.getElementById('btnClearQueue').addEventListener('click', () => {
         state.serviceQueue = [];
         updateProgram();
-        document.querySelector('[data-open-tab="schedule"]').focus();
+        document.getElementById('btnEditProgram').focus();
       });
 
       // Controles en Vivo y Proyector
@@ -1295,15 +1394,23 @@
       document.getElementById('btnPrevSlide').addEventListener('click', () => moveProjection(-1));
       document.getElementById('btnNextSlide').addEventListener('click', () => moveProjection(1));
 
-      document.querySelectorAll('.font-size-btn').forEach(b => {
+      const fontButtons = document.querySelectorAll('.font-size-btn');
+      function markFontSize() {
+        for (const button of fontButtons) {
+          const selected = button.dataset.font === (state.live.fontSize || 'md');
+          button.classList.toggle('bg-amber-600', selected);
+          button.classList.toggle('text-white', selected);
+          button.classList.toggle('font-semibold', selected);
+          button.classList.toggle('bg-slate-800', !selected);
+          button.classList.toggle('text-slate-300', !selected);
+          button.setAttribute('aria-pressed', String(selected));
+        }
+      }
+      markFontSize();
+      fontButtons.forEach(b => {
         b.addEventListener('click', () => {
           state.live.fontSize = b.dataset.font;
-          document.querySelectorAll('.font-size-btn').forEach(x => {
-            x.classList.remove('bg-amber-600', 'text-white', 'font-semibold');
-            x.classList.add('bg-slate-800', 'text-slate-300');
-          });
-          b.classList.add('bg-amber-600', 'text-white', 'font-semibold');
-          b.classList.remove('bg-slate-800', 'text-slate-300');
+          markFontSize();
           broadcastLiveState();
         });
       });
@@ -1356,6 +1463,11 @@
       };
       window.addEventListener('keydown', (e) => {
         if (previewDialog.open || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.defaultPrevented) return;
+        if (e.key === 'Escape' && document.getElementById('projectionSettings').open) {
+          e.preventDefault();
+          document.getElementById('projectionSettings').close();
+          return;
+        }
         if (shortcuts[e.key]) {
           e.preventDefault();
           document.getElementById(shortcuts[e.key]).click();

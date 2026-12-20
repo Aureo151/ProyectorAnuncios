@@ -40,8 +40,8 @@ internal sealed class DesktopWindow : Form
     internal DesktopWindow(string? profile = null)
     {
         dataFolder = profile ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "ProyectorAnuncios", "EdicionEscritorio");
-        Text = "Proyector de Anuncios";
+            "ProyectorAnuncios", AppUpdates.IsPreview ? "EdicionEscritorio-Prueba" : "EdicionEscritorio");
+        Text = AppUpdates.IsPreview ? "Proyector de Anuncios — Versión de prueba" : "Proyector de Anuncios";
         if (System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) is { } appIcon) Icon = appIcon;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1190, 780);
@@ -68,7 +68,7 @@ internal sealed class DesktopWindow : Form
         };
         braveMonitor.Tick += (_, _) =>
         {
-            if (brave?.HasExited == true) StopBrave();
+            if (brave?.HasExited == true) StopBrave(endedNaturally: true);
         };
         powerPointMonitor.Tick += (_, _) =>
         {
@@ -442,6 +442,11 @@ internal sealed class DesktopWindow : Form
 
     private async Task CheckForUpdateAsync()
     {
+        if (AppUpdates.IsPreview)
+        {
+            SendNotice("Esta edición de prueba se distribuye por separado desde GitHub Releases.");
+            return;
+        }
         if (updating) return;
         updating = true;
         CancellationToken token = updateLifetime.Token;
@@ -536,14 +541,14 @@ internal sealed class DesktopWindow : Form
         }
     }
 
-    private void StopBrave(bool restoreProjector = true)
+    private void StopBrave(bool restoreProjector = true, bool endedNaturally = false)
     {
         if (brave is not { } session) return;
         brave = null;
         braveMonitor.Stop();
         session.Dispose();
         if (restoreProjector) projector?.Show();
-        Send(panel, new { type = "DESKTOP_BRAVE", active = false });
+        Send(panel, new { type = "DESKTOP_BRAVE", active = false, endedNaturally });
     }
 
     internal static object VideoSelection(string path)

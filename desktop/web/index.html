@@ -29,6 +29,7 @@
   </script>
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="css/desktop-backgrounds.css" />
+  <link rel="stylesheet" href="css/desktop-operator.css" />
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-amber-500/30">
 
@@ -46,28 +47,29 @@
   </div>
 
   <!-- ==================== CONSOLA DEL OPERADOR ==================== -->
-  <div id="operatorApp" class="flex flex-col min-h-screen">
+  <div id="operatorApp" class="operator-shell flex flex-col min-h-screen">
     <!-- Barra Superior -->
-    <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-3 sm:px-5 py-2.5">
-      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2.5">
+    <header id="operatorHeader" class="operator-header">
+      <div class="operator-header-inner">
         <!-- Identidad de la iglesia -->
-        <div>
-          <div class="flex items-center gap-3">
-            <h1 class="leading-none">
-              <img src="assets/fondos/logo-adventista-blanco.svg" alt="Iglesia Adventista del Séptimo Día" class="block h-auto w-36 sm:w-44" />
-            </h1>
-            <span id="offlineBadge" class="hidden sm:inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Local Listo
-            </span>
+        <div class="operator-topbar">
+          <div class="operator-brand">
+            <img src="assets/proyector.ico" alt="" class="operator-brand-icon" />
+            <div class="min-w-0">
+              <h1>Proyector de Anuncios</h1>
+              <button id="editChurchNameBtn" type="button" class="operator-church" title="Cambiar nombre de la iglesia">
+                <span id="churchNameLabel">Iglesia Adventista del Séptimo Día</span> <i data-lucide="pencil" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
-          <button id="editChurchNameBtn" type="button" class="text-[11px] text-slate-400 hover:text-amber-300 transition text-left truncate max-w-[180px] sm:max-w-[260px]" title="Clic para cambiar nombre de tu iglesia">
-            <span id="churchNameLabel">Iglesia Adventista del Séptimo Día</span> ✎
-          </button>
-          <button id="checkForUpdates" type="button" class="block text-[11px] text-slate-400 hover:text-amber-300 disabled:opacity-60">Buscar actualizaciones</button>
+          <div class="operator-header-actions">
+            <span id="targetScreenBadge" class="text-sm rounded-lg border border-slate-700 px-3 py-1.5 text-slate-300">Pantalla 2 · Secundaria</span>
+            <button id="checkForUpdates" type="button" title="Buscar actualizaciones" class="operator-quiet-button disabled:opacity-60">Buscar actualizaciones</button>
+          </div>
         </div>
 
         <!-- Pestañas Principales -->
-        <nav class="flex flex-wrap items-center bg-slate-950/80 p-1 rounded-xl border border-slate-800" aria-label="Secciones">
+        <nav class="operator-navigation" aria-label="Secciones">
           <button type="button" data-tab="service" aria-current="true" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-300 hover:text-white transition flex items-center gap-1.5">
             <i data-lucide="list-ordered" class="w-4 h-4"></i>
             <span>Programa</span>
@@ -103,24 +105,28 @@
     </header>
 
     <!-- Contenido Principal: Izquierda (Trabajo) + Derecha (Monitor En Vivo) -->
-    <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 items-start gap-5">
+    <main id="operatorWorkspace" class="operator-workspace" data-active-tab="service">
 
-      <section class="min-w-0 lg:col-span-7 xl:col-span-8 flex flex-col gap-4">
+      <section id="operatorWork" class="operator-work min-w-0 flex flex-col gap-4">
 
         <!-- ==================== TAB 1: ANUNCIOS Y FOTOS ==================== -->
         <div id="tab-service" class="tab-panel space-y-4">
-          <section class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900" aria-labelledby="programTitle">
-            <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 p-4 sm:p-5">
+          <section id="programPanel" class="operator-card program-panel" aria-labelledby="programTitle">
+            <div class="program-header">
               <div>
                 <h2 id="programTitle" class="text-lg font-bold text-white">Programa del sábado</h2>
-                <p class="mt-1 text-sm text-slate-400">Prepara el orden y usa «Siguiente» para pasar todo en pantalla.</p>
+                <p class="mt-1 text-xs text-slate-400">Selecciona un elemento para previsualizarlo.</p>
               </div>
-              <button id="btnStartProgram" type="button" class="flex items-center gap-2 rounded-lg border border-amber-500/70 px-3.5 py-2.5 text-sm font-semibold text-amber-300 hover:bg-amber-500/10 disabled:border-slate-700 disabled:text-slate-500" disabled>
+              <button id="btnStartProgram" type="button" class="operator-primary-button" disabled>
                 <i data-lucide="play" class="h-4 w-4"></i> Iniciar proyección
               </button>
             </div>
-            <div class="p-4 sm:p-5">
-              <div class="mb-4 rounded-xl border border-slate-700 bg-slate-950/60 p-3 space-y-3">
+            <div class="program-body">
+              <div class="program-tools">
+              <button id="btnEditProgram" type="button" class="operator-secondary-button" aria-pressed="false"><i data-lucide="pencil" aria-hidden="true"></i><span>Editar</span></button>
+              <details id="savedProgramsPanel" class="operator-disclosure">
+                <summary><i data-lucide="folder-open" aria-hidden="true"></i> Programas guardados <i data-lucide="chevron-down" class="disclosure-chevron" aria-hidden="true"></i></summary>
+                <div class="program-option-content space-y-3">
                 <label for="savedProgramSelect" class="block text-sm font-semibold text-slate-200">Programas guardados</label>
                 <div class="flex flex-wrap items-center gap-2">
                   <select id="savedProgramSelect" class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"><option value="">Elegir programa…</option></select>
@@ -132,8 +138,11 @@
                   <button id="btnSaveProgram" type="submit" disabled class="rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40">Guardar programa</button>
                 </form>
                 <p class="text-xs text-slate-400">Las fotos del programa se conservan al guardarlo. Los videos locales y las presentaciones son temporales.</p>
-              </div>
-              <div class="mb-4 flex flex-wrap items-center gap-2">
+                </div>
+              </details>
+              <details class="operator-disclosure">
+                <summary><i data-lucide="plus" aria-hidden="true"></i> Añadir <i data-lucide="chevron-down" class="disclosure-chevron" aria-hidden="true"></i></summary>
+              <div class="program-option-content flex flex-wrap items-center gap-2">
                 <button type="button" data-open-tab="schedule" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">
                   <i data-lucide="calendar-days" class="h-4 w-4 text-amber-300"></i> Agregar itinerario
                 </button>
@@ -147,12 +156,16 @@
                   <i data-lucide="video" class="w-4 h-4 text-amber-300"></i> Videos
                 </button>
               </div>
-              <p class="mb-2 text-xs text-slate-400">Arrastra el icono ⠿ para ordenar el programa. Pulsa un elemento para verlo en vista previa.</p>
+              </details>
+              </div>
               <ol id="serviceQueueList" class="space-y-2" aria-label="Orden de proyección"></ol>
-              <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-300">
+              <details class="operator-disclosure program-options">
+                <summary><i data-lucide="list-checks" aria-hidden="true"></i> Inicio y cierre del programa <i data-lucide="chevron-down" class="disclosure-chevron" aria-hidden="true"></i></summary>
+              <div class="program-option-content flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-300">
                 <label class="flex items-center gap-2"><input id="includeProgramWelcome" type="checkbox" class="accent-amber-500"> Iniciar con bienvenida</label>
                 <label class="flex items-center gap-2"><input id="includeProgramClosing" type="checkbox" class="accent-amber-500" checked> Incluir despedida al final</label>
               </div>
+              </details>
               <button id="btnClearQueue" type="button" class="mt-4 rounded-lg px-2 py-1 text-xs font-semibold text-slate-400 hover:bg-rose-500/10 hover:text-rose-300" hidden>Vaciar programa</button>
             </div>
           </section>
@@ -554,30 +567,33 @@
         </div>
       </section>
 
-      <aside id="liveControls" aria-labelledby="liveTitle" class="min-w-0 lg:col-span-5 xl:col-span-4 lg:sticky lg:top-28">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+      <aside id="liveControls" aria-labelledby="liveTitle" class="operator-live min-w-0">
+        <div class="operator-card live-card">
+          <div class="live-header flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <i data-lucide="monitor" class="h-5 w-5 text-slate-300" aria-hidden="true"></i>
-              <h2 id="liveTitle" class="text-base font-bold text-white">En proyector</h2>
+              <h2 id="liveTitle" class="text-lg font-bold text-white">En proyector</h2>
             </div>
-            <span id="targetScreenBadge" class="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Pantalla 2 · Secundaria</span>
+            <button id="btnProjectionSettings" type="button" class="operator-secondary-button" aria-controls="projectionSettings" aria-expanded="false"><i data-lucide="settings-2" aria-hidden="true"></i> Ajustes de proyección</button>
           </div>
 
-          <div class="aspect-video w-full rounded-xl overflow-hidden border border-slate-700 bg-black relative shadow-inner">
+          <div class="live-monitors">
+          <div class="live-current">
+          <div class="operator-monitor aspect-video w-full overflow-hidden bg-black relative">
             <div id="liveMiniPreview" class="w-full h-full flex items-center justify-center"></div>
           </div>
 
-          <div class="flex items-center justify-between text-xs">
+          <div class="live-status flex items-center justify-between text-xs">
             <span id="liveStatusLabel" class="font-medium text-amber-300">Espera</span>
             <span id="slideCounterLabel" class="font-medium text-slate-300 tabular-nums">1 / 1</span>
           </div>
-          <div id="secondaryPreviewPanel" class="grid grid-cols-2 items-center gap-3 rounded-xl border border-slate-700 bg-slate-950/60 p-2">
-            <div class="aspect-video overflow-hidden rounded-lg border border-slate-700 bg-black">
+          </div>
+          <div id="secondaryPreviewPanel" class="secondary-monitor">
+            <p id="nextPreviewHeading" class="font-semibold text-amber-300">Siguiente diapositiva</p>
+            <div class="operator-monitor aspect-video overflow-hidden bg-black">
               <div id="nextMiniPreview" class="h-full w-full overflow-hidden" aria-hidden="true"></div>
             </div>
             <div class="min-w-0">
-              <p id="nextPreviewHeading" class="text-xs font-semibold text-amber-300">Siguiente diapositiva</p>
               <p id="nextPreviewLabel" class="mt-1 break-words text-xs text-slate-300">Sin proyección en curso</p>
               <div id="programPreviewControls" class="hidden mt-2 space-y-2">
                 <div class="flex flex-wrap items-center gap-1">
@@ -589,57 +605,65 @@
               </div>
             </div>
           </div>
+          </div>
 
-          <div role="group" aria-label="Controles en vivo" class="grid grid-cols-2 gap-2">
+          <div role="group" aria-label="Controles en vivo" class="live-navigation">
             <button id="btnPrevSlide" type="button" class="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-40">
               <i data-lucide="chevron-left" class="w-4 h-4"></i> Anterior
             </button>
             <button id="btnNextSlide" type="button" class="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-transparent bg-amber-500 px-2 py-2 text-sm font-bold text-slate-950 transition hover:bg-amber-400 disabled:border-slate-700 disabled:bg-slate-800 disabled:text-slate-400">
               Siguiente <i data-lucide="chevron-right" class="w-4 h-4"></i>
             </button>
-            <button id="btnBlackout" type="button" title="Pantalla negra (F9)" class="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-sm font-semibold text-white transition hover:bg-slate-700">
+          </div>
+          <div role="group" aria-label="Estados de proyección" class="live-modes">
+            <button id="btnBlackout" type="button" title="Pantalla negra (F9)" class="operator-secondary-button">
               <i data-lucide="moon" class="h-4 w-4"></i> Negro
             </button>
-            <button id="btnStandby" type="button" title="Pantalla de bienvenida (F10)" class="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-sm font-semibold text-white transition hover:bg-slate-700">
+            <button id="btnStandby" type="button" title="Pantalla de bienvenida (F10)" class="operator-secondary-button">
               <i data-lucide="sparkles" class="h-4 w-4"></i> Bienvenidos
             </button>
+            <button id="btnClosing" type="button" title="Fin del programa (F7)" class="operator-secondary-button"><i data-lucide="flag" aria-hidden="true"></i> Fin del programa</button>
           </div>
-          <button id="btnClosing" type="button" title="Fin del programa (F7)" class="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">Fin del programa</button>
           <button id="returnFromBrave" type="button" class="hidden w-full rounded-lg border border-amber-500/70 px-3 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-500/10">Volver a Bienvenidos</button>
 
-          <div role="group" aria-label="Salida del proyector" class="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+          <div role="group" aria-label="Salida del proyector" class="live-output">
             <button id="btnProjectionPreview" type="button" title="Vista previa (F6)" aria-haspopup="dialog" aria-controls="projectionPreview" class="flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20">
               <i data-lucide="eye" class="h-4 w-4" aria-hidden="true"></i> Vista previa
             </button>
             <button id="btnOpenProjectorWindow" type="button" title="Abrir proyector (F8)" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-700">
               <span id="projectorConnDot" class="w-2 h-2 rounded-full bg-white/40" aria-hidden="true"></span>
-              Proyector HDMI
+              Proyectar
             </button>
             <button id="btnCloseDesktopProjector" type="button" title="Cerrar Pantalla 2" aria-label="Cerrar Pantalla 2" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-white hover:bg-slate-700 disabled:opacity-40" disabled>
-              <i data-lucide="monitor-off" class="h-4 w-4"></i>
-            </button>
-            <button id="btnFullscreenLocal" type="button" title="Proyectar en esta pantalla (F5)" aria-label="Proyectar en esta pantalla" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-white hover:bg-slate-700">
-              <i data-lucide="maximize-2" class="h-4 w-4"></i>
+              <i data-lucide="monitor-off" class="h-4 w-4" aria-hidden="true"></i> Cerrar
             </button>
             <button id="btnClearText" type="button" title="Limpiar texto (F11)" class="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-700">
               <i data-lucide="eraser" class="h-4 w-4"></i> Limpiar
             </button>
-          </div>
-
-          <label class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span class="text-slate-400">Destino de proyección</span>
-            <select id="screenTargetSelect" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-medium text-amber-300 focus:outline-none focus:border-amber-500">
+            <button id="btnQuickTicker" type="button" class="operator-quiet-button" title="Mostrar u ocultar cintilla"><i data-lucide="scroll-text" aria-hidden="true"></i><span>Cintilla</span></button>
+            <label class="live-screen-select">
+            <span class="sr-only">Destino de proyección</span>
+            <select id="screenTargetSelect" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-medium text-amber-300 focus:outline-none focus:border-amber-500">
               <option value="secondary">Pantalla 2 · Secundaria (HDMI)</option>
               <option value="primary">Pantalla 1 · Esta pantalla</option>
             </select>
-          </label>
+            </label>
+          </div>
+        </div>
+      </aside>
+    </main>
 
-          <details class="group rounded-xl border border-slate-700/80 bg-slate-950/50">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-800/70">
-              <span class="flex items-center gap-2"><i data-lucide="settings" class="h-4 w-4"></i> Ajustes de proyección</span>
-              <i data-lucide="chevron-down" class="h-4 w-4 transition group-open:rotate-180"></i>
-            </summary>
-            <div class="space-y-3 px-3 pb-3">
+          <dialog id="projectionSettings" class="projection-settings" aria-labelledby="projectionSettingsTitle">
+            <div class="settings-header">
+              <h2 id="projectionSettingsTitle" class="text-lg font-bold">Ajustes de proyección</h2>
+              <button id="closeProjectionSettings" type="button" class="operator-secondary-button" aria-label="Cerrar ajustes"><i data-lucide="x" aria-hidden="true"></i> Cerrar</button>
+            </div>
+            <div class="settings-tabs" role="group" aria-label="Categorías de ajustes">
+              <button type="button" data-settings-tab="appearance" aria-pressed="true"><i data-lucide="palette" aria-hidden="true"></i> Apariencia</button>
+              <button type="button" data-settings-tab="ticker" aria-pressed="false"><i data-lucide="scroll-text" aria-hidden="true"></i> Cintilla</button>
+              <button type="button" data-settings-tab="controls" aria-pressed="false"><i data-lucide="keyboard" aria-hidden="true"></i> Controles</button>
+            </div>
+            <div class="settings-content space-y-4" data-settings-panel="appearance">
 
               <!-- Ajustes Rápidos de Tipografía -->
               <div class="pt-1 border-t border-slate-800 flex items-center justify-between text-xs">
@@ -708,6 +732,8 @@
                 </select>
               </label>
 
+            </div>
+            <div class="settings-content space-y-4" data-settings-panel="ticker" hidden>
               <!-- Cintilla / Anuncio Horizontal en Movimiento -->
               <div class="pt-2 border-t border-slate-800 space-y-2">
                 <div class="flex items-center justify-between">
@@ -733,19 +759,24 @@
                   </select>
                 </div>
               </div>
-
-              <!-- Atajos de teclado -->
-              <div class="text-[11px] text-slate-400 bg-slate-950/50 rounded-xl p-2.5 space-y-1 border border-slate-800/80">
-                <p class="font-semibold text-slate-300">Atajos rápidos:</p>
-                <p>← / → o Re Pág / Av Pág: cambiar diapositiva · Espacio: avanzar.</p>
-                <p>F5 Pantalla completa local · F6 Vista previa · F7 Fin del programa · F8 Abrir proyector.</p>
-                <p>F9 Negro · F10 Bienvenidos · F11 Limpiar · Esc Salir de pantalla completa.</p>
-              </div>
             </div>
-          </details>
-        </div>
-      </aside>
-    </main>
+            <div class="settings-content space-y-4" data-settings-panel="controls" hidden>
+              <button id="btnFullscreenLocal" type="button" title="Proyectar en esta pantalla (F5)" class="operator-secondary-button"><i data-lucide="maximize-2" aria-hidden="true"></i> Pantalla completa local</button>
+              <h3 class="text-base font-semibold">Atajos de teclado</h3>
+              <dl class="shortcut-list text-sm">
+                <dt>← / → · Re Pág / Av Pág</dt><dd>Cambiar diapositiva</dd>
+                <dt>Espacio</dt><dd>Avanzar</dd>
+                <dt>F5</dt><dd>Pantalla completa local</dd>
+                <dt>F6</dt><dd>Vista previa</dd>
+                <dt>F7</dt><dd>Fin del programa</dd>
+                <dt>F8</dt><dd>Abrir proyector</dd>
+                <dt>F9</dt><dd>Pantalla negra</dd>
+                <dt>F10</dt><dd>Bienvenidos</dd>
+                <dt>F11</dt><dd>Limpiar texto</dd>
+                <dt>Esc</dt><dd>Salir de pantalla completa</dd>
+              </dl>
+            </div>
+          </dialog>
   </div>
 
   <dialog id="projectionPreview" aria-labelledby="projectionPreviewTitle" class="m-auto h-[94vh] w-[96vw] max-h-none max-w-none overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 p-0 text-white backdrop:bg-black/80">
