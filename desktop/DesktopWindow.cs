@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using NAudio.CoreAudioApi;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -18,8 +19,6 @@ internal sealed class DesktopWindow : Form
     private string? lastUpdate;
     private Rectangle? savedPanelBounds;
     private FormWindowState savedPanelState;
-    private BraveProjection? brave;
-    private readonly System.Windows.Forms.Timer braveMonitor = new() { Interval = 400 };
     private readonly CancellationTokenSource updateLifetime = new();
     private bool updating;
     private bool importingPresentation;
@@ -35,7 +34,6 @@ internal sealed class DesktopWindow : Form
     internal WebView2 Panel => panel;
     internal Form? Output => projector;
     internal WebView2? OutputWebView => projection;
-    internal BraveProjection? BraveOutput => brave;
 
     internal DesktopWindow(string? profile = null)
     {
@@ -46,6 +44,8 @@ internal sealed class DesktopWindow : Form
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1190, 780);
         MinimumSize = new Size(760, 550);
+        FormBorderStyle = FormBorderStyle.None;
+        MaximizedBounds = Screen.FromControl(this).Bounds;
         WindowState = FormWindowState.Maximized;
         BackColor = Color.FromArgb(15, 23, 42);
         Controls.Add(panel);
@@ -66,10 +66,6 @@ internal sealed class DesktopWindow : Form
                 Close();
             }
         };
-        braveMonitor.Tick += (_, _) =>
-        {
-            if (brave?.HasExited == true) StopBrave(endedNaturally: true);
-        };
         powerPointMonitor.Tick += (_, _) =>
         {
             if (powerPoint is { } session && (session.HasEnded || Screen.AllScreens.All(screen => screen.Primary)))
@@ -78,8 +74,6 @@ internal sealed class DesktopWindow : Form
         FormClosing += (_, _) =>
         {
             updateLifetime.Cancel();
-            StopBrave(restoreProjector: false);
-            braveMonitor.Dispose();
             StopPowerPoint();
             powerPointMonitor.Dispose();
             projector?.Close();
@@ -98,6 +92,12 @@ internal sealed class DesktopWindow : Form
         await view.EnsureCoreWebView2Async(environment);
         if (view.IsDisposed) return;
         CoreWebView2 web = view.CoreWebView2;
+        web.IsDocumentPlayingAudioChanged += async (_, _) =>
+        {
+            if (!web.IsDocumentPlayingAudio) return;
+            await Task.Delay(350);
+            if (!view.IsDisposed) NameAudioSessions();
+        };
         web.Settings.IsStatusBarEnabled = false;
         web.Settings.AreDefaultContextMenusEnabled = false;
         web.Settings.AreDevToolsEnabled = false;
@@ -111,6 +111,30 @@ internal sealed class DesktopWindow : Form
             catch (Exception error) { SendNotice(error.Message); }
         };
         web.Navigate(expected.AbsoluteUri);
+    }
+
+    private void NameAudioSessions()
+    {
+        if (environment is null) return;
+        try
+        {
+            var ids = environment.GetProcessInfos().Select(process => (uint)process.ProcessId).ToHashSet();
+            using var devices = new MMDeviceEnumerator();
+            foreach (var device in devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                using (device)
+                {
+                    var sessions = device.AudioSessionManager.Sessions;
+                    for (int index = 0; index < sessions.Count; index++)
+                    {
+                        using var session = sessions[index];
+                        if (ids.Contains(session.GetProcessID)) session.DisplayName = "Proyector de Anuncios";
+                    }
+                }
+            }
+        }
+        catch (COMException) { }
+        catch (InvalidOperationException) { }
     }
 
     private static bool Matches(string source, Uri expected) =>
@@ -136,6 +160,12 @@ internal sealed class DesktopWindow : Form
                 case "arrow" when message.TryGetProperty("direction", out var direction)
                                   && direction.TryGetInt32(out int step) && step is -1 or 1:
                     Send(panel, new { type = "DESKTOP_ARROW", direction = step });
+                    break;
+                case "media-progress" when message.TryGetProperty("slide", out var progress):
+                    Send(panel, new { type = "DESKTOP_MEDIA_PROGRESS", slide = progress });
+                    break;
+                case "media-ended" when message.TryGetProperty("slide", out var ended):
+                    Send(panel, new { type = "DESKTOP_MEDIA_ENDED", slide = ended });
                     break;
                 case "hymn-cue" when message.TryGetProperty("slide", out var cue)
                                       && cue.ValueKind == JsonValueKind.Object:
@@ -164,35 +194,13 @@ internal sealed class DesktopWindow : Form
                 if (action.GetString() == "open")
                 {
                     StopPowerPoint();
-                    StopBrave();
                     await OpenProjectionAsync();
                 }
                 else SendProjectionUpdate();
                 break;
             case "close":
                 StopPowerPoint();
-                StopBrave(restoreProjector: false);
                 projector?.Close();
-                break;
-            case "start-brave" when message.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String:
-                await OpenBraveAsync(url.GetString() ?? "",
-                    message.TryGetProperty("inProgram", out var inProgram) && inProgram.ValueKind == JsonValueKind.True,
-                    !message.TryGetProperty("fullscreen", out var fullscreen) || fullscreen.ValueKind != JsonValueKind.False,
-                    !message.TryGetProperty("aggressiveBlocking", out var aggressive) || aggressive.ValueKind != JsonValueKind.False);
-                break;
-            case "queue-youtube" when message.TryGetProperty("url", out var queuedUrl) && queuedUrl.ValueKind == JsonValueKind.String:
-                var video = BraveProjection.YouTubeUrl(queuedUrl.GetString() ?? "");
-                Send(panel, new
-                {
-                    type = "DESKTOP_YOUTUBE_QUEUED",
-                    slide = new { type = "youtube", title = "YouTube · " + video.Query[3..], url = video.AbsoluteUri }
-                });
-                break;
-            case "stop-brave-and-project":
-                if (message.TryGetProperty("payload", out var replacement) && replacement.ValueKind == JsonValueKind.Object)
-                    lastUpdate = replacement.GetRawText();
-                StopBrave();
-                await OpenProjectionAsync();
                 break;
             case "pick-mp4":
                 if (ChooseFile("Elegir video", "Videos", VideoExtensions) is { } videoPath)
@@ -237,7 +245,8 @@ internal sealed class DesktopWindow : Form
                                      && message.TryGetProperty("mode", out var hymnMode)
                                      && hymnMode.ValueKind == JsonValueKind.String:
                 SelectHymn(number, hymnMode.GetString(), message.TryGetProperty("queue", out var queue)
-                    && queue.ValueKind == JsonValueKind.True);
+                    && queue.ValueKind == JsonValueKind.True,
+                    message.TryGetProperty("audioOnly", out var only) && only.ValueKind == JsonValueKind.True);
                 break;
             case "start-powerpoint" when message.TryGetProperty("id", out var presentationId)
                                       && presentationId.ValueKind == JsonValueKind.String && presentationId.TryGetGuid(out var id):
@@ -250,6 +259,9 @@ internal sealed class DesktopWindow : Form
                                      && powerPointStep.TryGetInt32(out int powerPointDirection) && powerPointDirection is -1 or 1:
                 powerPoint?.Move(powerPointDirection);
                 break;
+            case "toggle-hymn":
+                if (projectionReady) Send(projection, new { type = "DESKTOP_TOGGLE_HYMN" });
+                break;
             case "toggle-mp4":
                 if (projectionReady) Send(projection, new { type = "DESKTOP_TOGGLE_MP4" });
                 break;
@@ -258,6 +270,20 @@ internal sealed class DesktopWindow : Form
                 break;
             case "hymn-error":
                 SendHymnNotice();
+                break;
+            case "window-minimize":
+                WindowState = FormWindowState.Minimized;
+                break;
+            case "window-maximize":
+                MaximizedBounds = Screen.FromControl(this).Bounds;
+                WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+                break;
+            case "window-close":
+                Close();
+                break;
+            case "window-drag" when WindowState == FormWindowState.Normal:
+                ReleaseCapture();
+                SendMessage(Handle, 0xA1, 2, 0);
                 break;
             case "check-updates":
                 await CheckForUpdateAsync();
@@ -312,7 +338,7 @@ internal sealed class DesktopWindow : Form
         }
     }
 
-    private void SelectHymn(int number, string? mode, bool queue)
+    private void SelectHymn(int number, string? mode, bool queue, bool audioOnly)
     {
         if (hymnLibrary is null || !hymnLibrary.Hymns.TryGetValue(number, out var hymn)) return;
         var (label, audio) = mode switch
@@ -330,17 +356,18 @@ internal sealed class DesktopWindow : Form
         string title = $"{number:000} · {hymn.Title}";
         var id = Guid.NewGuid();
         string? audioUrl = audio is null ? null : new Uri(audio).AbsoluteUri;
-        int[]? cues = hymnLibrary.GetTimes(hymn, audio is not null);
+        audioOnly = audioOnly && audio is not null;
+        int[]? cues = hymnLibrary.GetTimes(hymn, audio is not null && !audioOnly);
         Send(panel, new
         {
             type = "DESKTOP_HYMN_SELECTED",
             queue,
             item = new
             {
-                label = title, sublabel = $"Himnario · {label}",
-                slides = hymn.Slides.Select((file, page) => new
+                label = title, sublabel = audioOnly ? $"Solo audio · {label}" : $"Himnario · {label}",
+                slides = hymn.Slides.Take(audioOnly ? 1 : hymn.Slides.Length).Select((file, page) => new
                 {
-                    type = "hymn", title, id, url = new Uri(file).AbsoluteUri, audioUrl, cueMs = cues?[page]
+                    type = "hymn", title, id, url = new Uri(file).AbsoluteUri, audioUrl, audioOnly, cueMs = cues?[page]
                 })
             }
         });
@@ -407,7 +434,6 @@ internal sealed class DesktopWindow : Form
 
             StopPowerPoint();
             powerPoint = PowerPointProjection.Start(path, target.Bounds);
-            StopBrave(restoreProjector: false);
             projector?.Hide();
             if (!Screen.FromControl(this).Primary && Screen.PrimaryScreen is { } primary)
             {
@@ -423,7 +449,7 @@ internal sealed class DesktopWindow : Form
         catch (Exception error)
         {
             StopPowerPoint();
-            if (brave is null) projector?.Show();
+            projector?.Show();
             Send(panel, new { type = "DESKTOP_POWERPOINT", active = false, failed = true });
             SendNotice(error is COMException ? "PowerPoint no pudo abrir la presentación." : error.Message);
         }
@@ -438,7 +464,7 @@ internal sealed class DesktopWindow : Form
         Send(panel, new { type = "DESKTOP_POWERPOINT", active = false, returnToWelcome });
     }
 
-    private bool ProjectionInUse => opening || projector is not null || brave is not null || powerPoint is not null || savedPanelBounds is not null;
+    private bool ProjectionInUse => opening || projector is not null || powerPoint is not null || savedPanelBounds is not null;
 
     private async Task CheckForUpdateAsync()
     {
@@ -505,52 +531,6 @@ internal sealed class DesktopWindow : Form
         }
     }
 
-    private async Task OpenBraveAsync(string input, bool inProgram, bool fullscreen, bool aggressiveBlocking)
-    {
-        var video = BraveProjection.YouTubeUrl(input);
-        Screen target = Screen.AllScreens.FirstOrDefault(screen => !screen.Primary)
-            ?? throw new InvalidOperationException("Windows no detecta Pantalla 2. Conéctala y usa el modo Extender.");
-        StopPowerPoint();
-        StopBrave(restoreProjector: false);
-        projector?.Hide();
-        Rectangle bounds = fullscreen ? target.Bounds : target.WorkingArea;
-        BraveProjection session;
-        try
-        {
-            session = BraveProjection.Start(video, Path.Combine(dataFolder, "BraveYouTube"), bounds, fullscreen, aggressiveBlocking);
-        }
-        catch
-        {
-            projector?.Show();
-            throw;
-        }
-        brave = session;
-        Send(panel, new { type = "DESKTOP_BRAVE", active = true, inProgram });
-        braveMonitor.Start();
-        try
-        {
-            if (!await session.PresentAsync(bounds) && brave == session)
-                SendNotice("Brave está en Pantalla 2. Si YouTube muestra un aviso, ciérralo y usa el botón de pantalla completa del video.");
-        }
-        catch (OperationCanceledException) { }
-        catch
-        {
-            if (brave != session) return;
-            StopBrave();
-            throw;
-        }
-    }
-
-    private void StopBrave(bool restoreProjector = true, bool endedNaturally = false)
-    {
-        if (brave is not { } session) return;
-        brave = null;
-        braveMonitor.Stop();
-        session.Dispose();
-        if (restoreProjector) projector?.Show();
-        Send(panel, new { type = "DESKTOP_BRAVE", active = false, endedNaturally });
-    }
-
     internal static object VideoSelection(string path)
     {
         if (!File.Exists(path) || !VideoExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
@@ -566,7 +546,7 @@ internal sealed class DesktopWindow : Form
     {
         if (projector is { IsDisposed: false } || opening)
         {
-            if (brave is null && powerPoint is null) projector?.Show();
+            if (powerPoint is null) projector?.Show();
             if (projectionReady) Send(panel, new { type = "DESKTOP_PROJECTOR", connected = true });
             SendProjectionUpdate();
             return;
@@ -601,9 +581,9 @@ internal sealed class DesktopWindow : Form
         };
         try
         {
-            window.Show(this);
+            window.Show();
             await ConfigureAsync(view, new UriBuilder(entry) { Query = "projector=1" }.Uri);
-            if ((brave is not null || powerPoint is not null) && !window.IsDisposed) window.Hide();
+            if (powerPoint is not null && !window.IsDisposed) window.Hide();
             if (!window.IsDisposed) Send(panel, new { type = "DESKTOP_PROJECTOR", connected = true });
         }
         catch
@@ -633,7 +613,7 @@ internal sealed class DesktopWindow : Form
         }
         else if (!panel.CoreWebView2.ContainsFullScreenElement && savedPanelBounds is { } previous)
         {
-            FormBorderStyle = FormBorderStyle.Sizable;
+            FormBorderStyle = FormBorderStyle.None;
             Bounds = previous;
             WindowState = savedPanelState;
             savedPanelBounds = null;
@@ -647,6 +627,12 @@ internal sealed class DesktopWindow : Form
     }
 
     private void SendNotice(string text) => Send(panel, new { type = "DESKTOP_NOTICE", text });
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
     private sealed class OutputWindow : Form
     {

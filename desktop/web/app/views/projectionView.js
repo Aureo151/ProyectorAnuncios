@@ -111,16 +111,13 @@ const ProjectorProjectionView = (() => {
       if (liveObj.mode === 'slide' && current?.type === 'schedule-cover')
         return buildTitleCard(current.title, current.dateLabel, liveObj, tickerHTML, true);
       if (standby) return buildTitleCard(welcome, churchName, liveObj, tickerHTML);
-      if (!isMini && !isPreview && liveObj.mode === 'slide' && current?.type === 'youtube')
-        return `<div class="w-full h-full bg-black"></div>`;
-
-      if (liveObj.mode === 'clear') {
+      if (liveObj.mode === 'clear' || (liveObj.mode === 'slide' && current?.audioOnly)) {
         if (landscape) {
           return `<div class="w-full h-full ${landscape} relative overflow-hidden">${landscapeLogo(isMini, true)}${tickerHTML}</div>`;
         }
         const bg = ['schedule', 'schedule-cover', 'program-card'].includes(current?.type)
           ? (THEMES[liveObj.coverTheme] || THEMES.navy)
-          : current?.type === 'text' ? (THEMES[current.theme] || THEMES.navy) : 'bg-black';
+          : current?.type === 'text' ? (THEMES[current.theme] || THEMES.navy) : (THEMES[liveObj.coverTheme] || THEMES.navy);
         return `<div class="w-full h-full ${bg} relative overflow-hidden">${current ? tickerHTML : ''}</div>`;
       }
       if (!current) return `<div class="w-full h-full bg-black"></div>`;
@@ -134,8 +131,8 @@ const ProjectorProjectionView = (() => {
         </div>`;
       }
 
-      if (current.type === 'video' || current.type === 'youtube' || current.type === 'powerpoint') {
-        if (isPreview && !isMini && (current.type === 'youtube' || current.type === 'powerpoint')) {
+      if (current.type === 'video' || current.type === 'powerpoint') {
+        if (isPreview && !isMini && current.type === 'powerpoint') {
           return `<div class="w-full h-full flex flex-col items-center justify-center gap-2 bg-black p-4 text-center text-white">
             <p class="text-2xl font-semibold">${escapeHtml(current.title)}</p>
             <p class="text-sm text-slate-400">La reproducción se inicia al proyectar.</p>
@@ -249,7 +246,7 @@ const ProjectorProjectionView = (() => {
 
     function renderHymnFrame(stage, live, isMini = false, reportError = false) {
       const slide = live?.slides[live.slideIndex];
-      if (live?.mode !== 'slide' || slide?.type !== 'hymn' || !slide.url?.startsWith('file:///')) {
+      if (live?.mode !== 'slide' || slide?.type !== 'hymn' || slide.audioOnly || !slide.url?.startsWith('file:///')) {
         hymnFrames.delete(stage);
         return false;
       }
@@ -322,7 +319,8 @@ const ProjectorProjectionView = (() => {
       const previous = document.getElementById('btnPrevSlide');
       const next = document.getElementById('btnNextSlide');
       previous.disabled = live.mode !== 'slide' || (!isReading && live.slideIndex <= 0);
-      next.disabled = live.mode !== 'slide' || (!isReading && live.slideIndex >= live.slides.length - 1);
+      const lastHymnPage = live.slides[live.slideIndex]?.type === 'hymn';
+      next.disabled = live.mode !== 'slide' || (!isReading && !lastHymnPage && live.slideIndex >= live.slides.length - 1);
       previous.title = isReading ? 'Versículo anterior (←)' : 'Diapositiva anterior (←)';
       next.title = isReading ? 'Versículo siguiente (→)' : 'Diapositiva siguiente (→)';
     }
@@ -346,7 +344,7 @@ const ProjectorProjectionView = (() => {
       if (!stage) return;
       const current = live.slides[live.slideIndex];
       if (!previewStage) syncHymnAudio(live, current);
-      if (live.mode === 'slide' && current?.type === 'hymn' && current.url?.startsWith('file:///')) {
+      if (live.mode === 'slide' && current?.type === 'hymn' && !current.audioOnly && current.url?.startsWith('file:///')) {
         delete stage.dataset.video;
         stage.querySelector('video')?.pause();
         renderHymnFrame(stage, live, false, !previewStage);
@@ -355,13 +353,22 @@ const ProjectorProjectionView = (() => {
       hymnFrames.delete(stage);
       if (live.mode === 'slide' && current?.type === 'video' && current.url?.startsWith('file:///')) {
         const key = `${live.playbackRun}:${live.slideIndex}:${current.id}`;
-        if (stage.dataset.video === key) return;
+        if (stage.dataset.video === key) {
+          stage.querySelector('video').volume = live.volume ?? 1;
+          return;
+        }
         stage.querySelector('video')?.pause();
         const video = document.createElement('video');
         video.className = 'w-full h-full bg-black object-contain';
         video.controls = true;
         video.autoplay = !previewStage;
         video.muted = Boolean(previewStage);
+        video.volume = live.volume ?? 1;
+        if (!previewStage) {
+          const { playbackRun, slideIndex } = live;
+          video.onended = () => notifyMediaEnded(current, playbackRun, slideIndex);
+          video.ontimeupdate = () => reportProgress(video, current.id, playbackRun);
+        }
         video.playsInline = true;
         video.src = current.url;
         video.addEventListener('error', () => {
@@ -398,6 +405,7 @@ const ProjectorProjectionView = (() => {
       audio.pause();
       audio.removeAttribute('src');
       audio.ontimeupdate = null;
+      audio.onended = null;
       hymnPlayback = null;
       audio.load();
     }
@@ -420,6 +428,7 @@ const ProjectorProjectionView = (() => {
       }
       const audio = document.getElementById('projectorHymnAudio');
       audio.muted = live.hymnMuted !== false;
+      audio.volume = live.volume ?? 1;
       const key = `${live.playbackRun}:${slide.id}`;
       const seekRun = live.hymnSeekRun ?? 0;
       if (hymnPlayback?.key === key) {
@@ -441,12 +450,34 @@ const ProjectorProjectionView = (() => {
       }
       const playback = { key, id: slide.id, run: live.playbackRun ?? 0, seekRun, index: live.slideIndex, cues, pending: null };
       hymnPlayback = playback;
-      audio.ontimeupdate = cues.length ? () => followHymnAudio(audio, playback) : null;
+      audio.ontimeupdate = () => {
+        reportProgress(audio, playback.id, playback.run);
+        if (cues.length) followHymnAudio(audio, playback);
+      };
+      audio.onended = () => notifyMediaEnded(slide, playback.run, playback.index);
       audio.src = slide.audioUrl;
       if (slide.cueMs > 0) audio.currentTime = slide.cueMs / 1000;
       audio.play().catch(error => {
         if (error.name !== 'AbortError') window.desktopProjection.reportHymnError();
       });
+    }
+
+    function reportProgress(media, id, run) {
+      if (!Number.isFinite(media.duration) || !media.duration) return;
+      window.dispatchEvent(new CustomEvent('projection-media-progress', {
+        detail: { id, run, elapsed: media.currentTime, duration: media.duration }
+      }));
+    }
+
+    function notifyMediaEnded(slide, run, index) {
+      window.dispatchEvent(new CustomEvent('projection-media-ended', { detail: { id: slide.id, run, index } }));
+    }
+
+    function toggleStageHymn() {
+      const audio = document.getElementById('projectorHymnAudio');
+      if (!audio.hasAttribute('src')) return;
+      if (audio.paused) audio.play().catch(() => window.desktopProjection.reportHymnError());
+      else audio.pause();
     }
 
     function toggleStageVideo() {
@@ -456,5 +487,5 @@ const ProjectorProjectionView = (() => {
       else video.pause();
     }
 
-    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderNextPreview, renderProjectorStage, clearPreviewStage, stopStageHymnAudio, toggleStageVideo };
+    return { THEMES, escapeHtml, renderAnnouncementDraft, renderLivePreview, renderNextPreview, renderProjectorStage, clearPreviewStage, stopStageHymnAudio, toggleStageHymn, toggleStageVideo };
 })();

@@ -161,3 +161,11 @@
 #serviceQueueList [data-queue-index] { cursor: pointer; }
 #serviceQueueList .queue-preview-selected { border-color: #f59e0b; background-color: rgb(245 158 11 / 8%); }
 #secondaryPreviewPanel.previewing-program { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+
+/* Keep a light veil for projection while retaining contrast behind the lettering. */
+.projection-landscape {
+  background-image: linear-gradient(100deg, rgb(6 14 24 / 36%), rgb(6 14 24 / 12%) 76%), var(--landscape-photo);
+  background-position: center, center var(--landscape-position);
+  background-size: cover;
+  text-shadow: 0 2px 5px rgb(0 0 0 / 85%);
+}

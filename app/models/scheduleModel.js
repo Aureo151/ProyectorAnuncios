@@ -181,9 +181,18 @@ const ScheduleModel = (() => {
         }
     }
 
-    function preferredWeek(weeks, now = new Date()) {
+    function localDate(now) {
         const parts = Object.fromEntries(guatemalaDate.formatToParts(now).map(({ type, value }) => [type, value]));
         const today = `${parts.year}-${parts.month}-${parts.day}`;
+        return today;
+    }
+
+    function currentSaturday(now = new Date()) {
+        return weekEnd(new Date(localDate(now)));
+    }
+
+    function preferredWeek(weeks, now = new Date()) {
+        const today = localDate(now);
         return weeks.find(week => week.saturday >= today)?.saturday || weeks.at(-1)?.saturday;
     }
 
@@ -196,9 +205,16 @@ const ScheduleModel = (() => {
         return `${label(dayNames[day.getUTCDay()].toUpperCase())} ${dateShortFormat.format(day)}`;
     }
 
-    function hasStandaloneDiaconisa(slides) {
+    function groupLastRow(slides) {
         const last = slides.at(-1);
-        return slides.length > 1 && last.rows.length === 1 && last.rows[0].label === 'Diaconisa';
+        const previous = slides.at(-2);
+        if (!previous || last.title !== previous.title || last.rows.length !== 1 || previous.rows.length >= 4) {
+            return slides;
+        }
+        return [
+            ...slides.slice(0, -2),
+            { ...previous, rows: [...previous.rows, ...last.rows] }
+        ];
     }
 
     function sectionSlides(saturday, title, rows) {
@@ -207,11 +223,7 @@ const ScheduleModel = (() => {
         for (let index = 0; index < rows.length; index += 3) {
             slides.push({ type: 'schedule', saturday, dateLabel, title, rows: rows.slice(index, index + 3) });
         }
-        if (title === dutiesTitle && hasStandaloneDiaconisa(slides)) {
-            const [diaconisa] = slides.pop().rows;
-            slides.at(-1).rows.push(diaconisa);
-        }
-        return slides;
+        return groupLastRow(slides);
     }
 
     function makeSlides(week) {
@@ -230,22 +242,29 @@ const ScheduleModel = (() => {
             const first = slides[start];
             let end = start + 1;
             let group = [first];
+            let offset = slideIndex - start;
             if (first.type === 'schedule') {
                 while (slides[end]?.type === 'schedule' && slides[end].saturday === first.saturday) end++;
                 group = slides.slice(start, end);
                 const dutySlides = group.filter(slide => slide.title === dutiesTitle);
                 const duties = dutySlides.flatMap(slide => slide.rows);
                 const revised = normalizeDuties(duties);
-                if (revised !== duties || hasStandaloneDiaconisa(dutySlides)) {
+                const otherSlides = group.filter(slide => slide.title !== dutiesTitle);
+                const preachers = groupLastRow(otherSlides);
+                const responsibilities = revised === duties
+                    ? groupLastRow(dutySlides)
+                    : sectionSlides(first.saturday, dutiesTitle, revised);
+                if (preachers !== otherSlides || responsibilities !== dutySlides) {
+                    if (preachers !== otherSlides && offset >= preachers.length) offset--;
                     group = [
-                        ...group.filter(slide => slide.title !== dutiesTitle),
-                        ...sectionSlides(first.saturday, dutiesTitle, revised)
+                        ...preachers,
+                        ...responsibilities
                     ];
                     changed = true;
                 }
             }
             if (slideIndex >= start && slideIndex < end) {
-                nextIndex = updated.length + Math.min(slideIndex - start, group.length - 1);
+                nextIndex = updated.length + Math.min(offset, group.length - 1);
             }
             updated.push(...group);
             start = end;
@@ -253,5 +272,5 @@ const ScheduleModel = (() => {
         return { slides: changed ? updated : slides, slideIndex: nextIndex };
     }
 
-    return { readExcel, load, save, preferredWeek, weekLabel, serviceLabel, makeSlides, reviseSavedSlides };
+    return { readExcel, load, save, currentSaturday, preferredWeek, weekLabel, serviceLabel, makeSlides, reviseSavedSlides };
 })();

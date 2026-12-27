@@ -65,6 +65,11 @@
           <div class="operator-header-actions">
             <span id="targetScreenBadge" class="text-sm rounded-lg border border-slate-700 px-3 py-1.5 text-slate-300">Pantalla 2 · Secundaria</span>
             <button id="checkForUpdates" type="button" title="Buscar actualizaciones" class="operator-quiet-button disabled:opacity-60">Buscar actualizaciones</button>
+            <div class="window-buttons" role="group" aria-label="Ventana">
+              <button type="button" data-window-action="minimize" aria-label="Minimizar" title="Minimizar"><i data-lucide="minus"></i></button>
+              <button type="button" data-window-action="maximize" aria-label="Maximizar o restaurar" title="Maximizar o restaurar"><i data-lucide="square"></i></button>
+              <button type="button" data-window-action="close" aria-label="Cerrar" title="Cerrar"><i data-lucide="x"></i></button>
+            </div>
           </div>
         </div>
 
@@ -115,7 +120,7 @@
             <div class="program-header">
               <div>
                 <h2 id="programTitle" class="text-lg font-bold text-white">Programa del sábado</h2>
-                <p class="mt-1 text-xs text-slate-400">Selecciona un elemento para previsualizarlo.</p>
+                <p class="text-xs text-slate-300"><span id="draftDate"></span> · <span id="draftName"></span></p>
               </div>
               <button id="btnStartProgram" type="button" class="operator-primary-button" disabled>
                 <i data-lucide="play" class="h-4 w-4"></i> Iniciar proyección
@@ -177,7 +182,6 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="text-base font-semibold text-white">Crear Anuncio o Subir Fotografía</h2>
-                <p class="text-xs text-slate-400">Las fotos nuevas duran hasta que cierres o recargues el panel. Usa «Conservar» para dejar una como predeterminada.</p>
               </div>
               <div class="flex items-center gap-2">
                 <label class="cursor-pointer px-3 py-2 rounded-xl bg-adventist-blue hover:bg-blue-800 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow">
@@ -194,7 +198,7 @@
 
             <!-- Zona Drop de Fotos -->
             <div id="dropZone" class="border-2 border-dashed border-slate-700 hover:border-amber-500/60 rounded-xl p-4 text-center transition bg-slate-950/40 cursor-pointer">
-              <p class="text-xs text-slate-400">Arrastra aquí fotografías o afiches (JPG, PNG, WebP) o usa el botón <strong class="text-slate-200">Subir Fotos / Afiches</strong>.</p>
+              <p class="text-xs text-slate-400">Arrastra fotos aquí</p>
             </div>
 
             <!-- Formulario Nuevo Anuncio en Texto -->
@@ -418,8 +422,7 @@
         <div id="tab-presentations" class="tab-panel hidden">
           <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5" aria-labelledby="presentationsTitle">
             <h2 id="presentationsTitle" class="text-base font-semibold text-white">Presentaciones</h2>
-            <p class="mt-2 text-sm text-slate-400">Elige un PDF o PowerPoint. Los archivos PPTX se proyectan en pantalla 2 con sus animaciones, transiciones y videos.</p>
-            <p class="mt-1 text-xs text-slate-400">Las presentaciones y sus entradas en el programa duran solo esta sesión.</p>
+            <p class="mt-2 text-sm text-slate-400">PDF o PPTX</p>
             <p id="localPresentationName" class="mt-2 break-words text-sm text-slate-300" role="status">Ninguna presentación seleccionada.</p>
             <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
               <button id="choosePresentation" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50">Elegir presentación</button>
@@ -437,7 +440,7 @@
               <button id="pickHymnTimes" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">Importar tiempos</button>
               <p id="hymnLibraryStatus" class="break-all text-xs text-slate-300" role="status">Elige la carpeta que contiene Letra y Musica.</p>
             </div>
-            <p id="hymnTimingStatus" class="text-xs text-slate-300" role="status">Los tiempos se buscan automáticamente al vincular la biblioteca.</p>
+            <p id="hymnTimingStatus" class="text-xs text-slate-300" role="status"></p>
             <fieldset id="hymnSelectionFields" class="space-y-3 text-sm" disabled>
               <label for="hymnSearch" class="block text-xs font-semibold text-slate-300">Buscar por número o título</label>
               <input id="hymnSearch" type="search" placeholder="Ej. 15 o el título del himno" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white">
@@ -451,10 +454,12 @@
                   <option value="sung">Cantado</option>
                 </select>
                 <label class="flex items-center gap-2 text-slate-300">
+                  <input id="hymnAudioOnly" type="checkbox" class="accent-amber-500" disabled> Solo audio
+                </label>
+                <label class="flex items-center gap-2 text-slate-300">
                   <input id="hymnMuted" type="checkbox" class="accent-amber-500" checked> Silenciar audio
                 </label>
               </div>
-              <p class="text-xs text-slate-400">Con audio, las láminas avanzan automáticamente cuando el himno tiene tiempos compatibles.</p>
               <div class="flex flex-wrap gap-2 text-xs font-semibold">
                 <button id="projectHymn" type="button" class="rounded-lg bg-amber-600 px-3 py-2 text-white hover:bg-amber-500 disabled:opacity-50" disabled>Proyectar</button>
                 <button id="queueHymn" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Añadir al programa</button>
@@ -470,11 +475,19 @@
                 <button id="showMusicTracks" type="button" aria-controls="musicTracksPanel" aria-pressed="true" class="rounded-lg border border-slate-600 px-3 py-2 font-semibold text-slate-200 hover:bg-slate-800 aria-pressed:bg-amber-600 aria-pressed:text-white">Pistas</button>
                 <button id="showMusicLists" type="button" aria-controls="musicListsPanel" aria-pressed="false" class="rounded-lg border border-slate-600 px-3 py-2 font-semibold text-slate-200 hover:bg-slate-800 aria-pressed:bg-amber-600 aria-pressed:text-white">Listas de reproducción</button>
               </div>
+              <label class="flex items-center gap-2 text-slate-300">
+                <input id="musicAudioOnly" type="checkbox" class="accent-amber-500"> Solo audio con fondo
+              </label>
               <div id="musicTracksPanel" class="space-y-3">
                 <input id="musicFiles" type="file" class="hidden" accept=".mp3,.wav,.m4a,.ogg,.opus,.flac" multiple>
                 <button id="chooseMusic" type="button" class="rounded-lg bg-slate-800 px-3 py-2 font-semibold text-white hover:bg-slate-700">Cargar pistas</button>
-                <label for="musicTracks" class="block text-xs font-semibold text-slate-300">Pistas disponibles</label>
-                <select id="musicTracks" size="5" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-white"></select>
+                <input id="musicFolderFiles" type="file" webkitdirectory multiple hidden>
+                <button id="chooseMusicFolder" type="button" class="operator-secondary-button"><i data-lucide="folder-open"></i> Elegir carpeta</button>
+                <input id="musicSearch" type="search" placeholder="Buscar música" aria-label="Buscar música" class="w-full rounded-lg bg-slate-950 p-2">
+                <div class="music-browser">
+                  <select id="musicFolders" size="6" aria-label="Carpetas" class="rounded-lg bg-slate-950 p-2"></select>
+                  <select id="musicTracks" aria-label="Pistas disponibles" size="6" class="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-white"></select>
+                </div>
                 <div class="flex flex-wrap items-center gap-2">
                   <button id="playMusicTrack" type="button" class="rounded-lg bg-amber-600 px-3 py-2 font-semibold text-white hover:bg-amber-500 disabled:opacity-50">Reproducir pista</button>
                   <select id="musicTrackRetention" aria-label="Conservación de la pista" class="rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-white disabled:opacity-50">
@@ -528,33 +541,8 @@
           </section>
         </div>
         <div id="tab-videos" class="tab-panel hidden space-y-4">
-          <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5" aria-labelledby="youtubeTitle">
-            <h2 id="youtubeTitle" class="text-base font-semibold text-white">YouTube</h2>
-            <form id="braveVideoForm" class="mt-3 space-y-2">
-              <label for="braveVideoUrl" class="block text-sm text-slate-300">Enlace del video</label>
-              <div class="flex flex-wrap gap-2">
-                <input id="braveVideoUrl" type="url" required maxlength="2048" placeholder="https://youtu.be/…" class="min-w-52 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white">
-                <button id="projectInBrave" type="submit" class="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50">Proyectar en Brave</button>
-                <button id="closeYouTubeVideo" type="button" class="hidden rounded-lg border border-amber-500/70 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/10">Cerrar video</button>
-                <button id="queueYouTube" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">Añadir al programa</button>
-              </div>
-              <fieldset class="space-y-2 rounded-xl border border-slate-800 px-3 pb-3 text-xs text-slate-200">
-                <legend class="px-1 font-semibold text-slate-300">Opciones de proyección</legend>
-                <label class="flex items-center gap-2">
-                  <input id="youtubeFullscreen" type="checkbox" class="accent-amber-500" checked>
-                  Pantalla completa automática en pantalla 2
-                </label>
-                <label class="flex items-center gap-2">
-                  <input id="youtubeAggressiveBlocking" type="checkbox" class="accent-amber-500" aria-describedby="youtubeBlockingHelp" checked>
-                  Bloqueo agresivo de anuncios solo en YouTube
-                </label>
-                <p id="youtubeBlockingHelp" class="text-slate-400">Si lo desmarcas, Brave usa el bloqueo estándar en YouTube. Los cambios se aplican al siguiente video.</p>
-              </fieldset>
-            </form>
-          </section>
           <section class="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5" aria-labelledby="mp4Title">
             <h2 id="mp4Title" class="text-base font-semibold text-white">Video local</h2>
-            <p class="mt-2 text-xs text-slate-400">MP4, M4V, MOV y WebM. La compatibilidad depende de la codificación del video.</p>
             <p id="localVideoName" class="mt-2 break-words text-sm text-slate-300">Ningún video seleccionado.</p>
             <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
               <button id="chooseLocalVideo" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700">Elegir video</button>
@@ -562,7 +550,6 @@
               <button id="queueLocalVideo" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Añadir al programa</button>
               <button id="toggleLocalVideo" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-white hover:bg-slate-700 disabled:opacity-50" disabled>Pausar o reanudar</button>
             </div>
-            <p class="mt-3 text-xs text-slate-400">Los videos del programa duran solo durante esta sesión.</p>
           </section>
         </div>
       </section>
@@ -624,8 +611,17 @@
             </button>
             <button id="btnClosing" type="button" title="Fin del programa (F7)" class="operator-secondary-button"><i data-lucide="flag" aria-hidden="true"></i> Fin del programa</button>
           </div>
-          <button id="returnFromBrave" type="button" class="hidden w-full rounded-lg border border-amber-500/70 px-3 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-500/10">Volver a Bienvenidos</button>
+          <button id="returnFromPowerPoint" type="button" class="hidden w-full rounded-lg border border-amber-500/70 px-3 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-500/10">Volver a Bienvenidos</button>
 
+          <div class="app-audio">
+            <button type="button" id="muteApp" class="operator-quiet-button">Silenciar</button>
+            <input id="appVolume" aria-label="Volumen de la aplicación" type="range" min="0" max="100" value="100" class="accent-amber-500">
+            <output id="volumeValue" for="appVolume">100%</output>
+            <button type="button" id="toggleHymnAudio" class="operator-secondary-button" hidden>Pausar o reanudar himno</button>
+            <progress id="mediaProgress" aria-label="Avance de reproducción" hidden></progress>
+            <span id="remainingTime"></span>
+            <span id="musicNow" hidden></span>
+          </div>
           <div role="group" aria-label="Salida del proyector" class="live-output">
             <button id="btnProjectionPreview" type="button" title="Vista previa (F6)" aria-haspopup="dialog" aria-controls="projectionPreview" class="flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/20">
               <i data-lucide="eye" class="h-4 w-4" aria-hidden="true"></i> Vista previa
@@ -813,11 +809,11 @@
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <script src="app/controllers/desktopBridge.js"></script>
+  <script src="app/models/scheduleModel.js"></script>
   <script src="app/models/projectorModel.js"></script>
   <script src="app/views/projectionView.js"></script>
   <script src="app/views/panelView.js"></script>
   <script src="app/vendor/xlsx.mini.min.js"></script>
-  <script src="app/models/scheduleModel.js"></script>
   <script src="app/views/scheduleView.js"></script>
   <script src="app/controllers/scheduleController.js"></script>
   <script src="app/models/musicModel.js"></script>

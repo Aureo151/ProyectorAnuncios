@@ -179,3 +179,42 @@
   #operatorApp .live-navigation button, #operatorApp .live-modes button { min-height: 36px; }
   .live-current > .operator-monitor { max-width: min(100%, max(180px, calc((100vh - var(--operator-settings-top, 126px) - 265px) * 1.7778))); margin-inline: auto; }
 }
+
+.window-buttons, .app-audio { display: flex; align-items: center; gap: 8px; }
+.window-buttons button { padding: 8px; border-radius: 6px; }
+.window-buttons button:hover { background: #36516e; }
+.window-buttons button:last-child:hover { background: #b63442; }
+.window-buttons svg { width: 16px; height: 16px; }
+.app-audio { flex-wrap: wrap; font-size: 13px; color: #dbe6f4; }
+.app-audio button { min-height: 30px; padding: 5px 9px; font-size: 12px; }
+#appVolume { width: 110px; }
+#mediaProgress { flex: 1; min-width: 80px; accent-color: var(--accent); }
+#musicNow { flex-basis: 100%; overflow-wrap: anywhere; }
+#serviceQueueList [draggable="true"] { cursor: grab; }
+#serviceQueueList .queue-on-air { box-shadow: inset 4px 0 #47d9a2; }
+#serviceQueueList .queue-item-actions { cursor: default; }
+#serviceQueueList button { cursor: pointer; }
+.music-browser { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; }
+.music-browser select, #hymnList { min-width: 0; border: 1px solid var(--line); }
+.music-browser option, #hymnList option { padding: 7px 10px; border-radius: 6px; }
+.music-browser option:checked, #hymnList option:checked { background: #345673; color: white; }
+#hymnList { font-size: 15px; cursor: pointer; }
+#hymnSelectionFields { padding-top: 10px; border-top: 1px solid var(--line); }
+#hymnSearch { font-size: 16px; }
+#hymnLibraryStatus, #hymnTimingStatus { color: var(--muted); }
+#projectHymn { background: var(--accent); color: #142136; padding: 9px 16px; }
+
+#operatorApp :is(#tab-music, #tab-hymnal) > section { padding: 12px; }
+#operatorApp :is(#tab-music, #tab-hymnal) :is(.space-y-4, .space-y-3) > :not([hidden]) ~ :not([hidden]) { margin-top: 7px; }
+#operatorApp :is(#tab-music, #tab-hymnal) button { padding-block: 5px; min-height: 30px; }
+#operatorApp :is(#tab-music, #tab-hymnal) option { padding: 3px 8px; }
+#operatorApp :is(#musicFolders, #musicTracks, #hymnList) { height: clamp(100px, 23vh, 245px); padding: 4px; }
+#operatorApp #musicListTracks { height: clamp(80px, 16vh, 175px); }
+#operatorApp #musicLibrary { font-size: 14px; }
+#operatorApp #hymnSelectionFields { padding-top: 6px; }
+#operatorApp #hymnSearch, #operatorApp #musicSearch { font-size: 14px; padding-block: 5px; }
+#operatorApp #tab-music audio { height: 36px; }
+@media (max-height: 720px) {
+  #operatorApp :is(#musicFolders, #musicTracks, #hymnList) { height: 18vh; }
+  #operatorApp #tab-music > section { padding: 9px; }
+}

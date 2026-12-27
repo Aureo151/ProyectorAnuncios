@@ -1,7 +1,7 @@
 const MusicController = (() => {
     'use strict';
 
-    async function init(showToast) {
+    async function init(showToast, showBackground) {
       const get = id => document.getElementById(id);
       const editor = get('musicLibrary');
       const tracks = get('musicTracks');
@@ -9,6 +9,8 @@ const MusicController = (() => {
       const listTracks = get('musicListTracks');
       const available = get('musicToAdd');
       const files = get('musicFiles');
+      const folders = get('musicFolders');
+      const search = get('musicSearch');
       const player = get('localMusicPlayer');
       let library = await MusicModel.load();
       let importListId = null;
@@ -65,6 +67,9 @@ const MusicController = (() => {
         get('localMusicName').textContent = track
           ? (list ? `${track.name} · ${list.name}` : track.name)
           : 'Ninguna pista en reproducción.';
+        get('musicNow').hidden = !track;
+        const next = findTrack(list?.trackIds[index + 1]);
+        get('musicNow').textContent = track ? track.name + (next ? ' → ' + next.name : '') : '';
         get('previousMusic').disabled = index <= 0;
         get('nextMusic').disabled = index < 0 || index >= list.trackIds.length - 1;
         get('stopMusic').disabled = !track;
@@ -72,11 +77,20 @@ const MusicController = (() => {
       }
 
       function render({ trackId, listId, listTrackId } = {}) {
-        fillSelect(tracks, library.tracks, 'Todavía no hay pistas', trackId);
+        const groups = [...new Set(library.tracks.map(track => track.folder || 'Pistas sueltas'))].sort((a, b) => a.localeCompare(b, 'es'));
+        fillSelect(folders, [{ id: '*', name: 'Todas' }, ...groups.map(name => ({ id: name, name }))], '', folders.value);
+        filterTracks(trackId);
         fillSelect(lists, library.lists, 'Todavía no hay listas', listId);
-        renderTrackControls();
         renderList(listTrackId);
         renderPlayer();
+      }
+
+      function filterTracks(trackId) {
+        const query = search.value.trim().toLocaleLowerCase('es');
+        const filtered = library.tracks.filter(track => (folders.value === '*' || (track.folder || 'Pistas sueltas') === folders.value)
+          && track.name.toLocaleLowerCase('es').includes(query));
+        fillSelect(tracks, filtered, 'Sin pistas', trackId);
+        renderTrackControls();
       }
 
       function setSource(source) {
@@ -91,6 +105,7 @@ const MusicController = (() => {
       function play(trackId, listId = null) {
         const track = findTrack(trackId);
         if (!track) return;
+        if (get('musicAudioOnly').checked) showBackground();
         playback = { trackId, listId };
         setSource(track.file);
         renderPlayer();
@@ -155,23 +170,43 @@ const MusicController = (() => {
       button('showMusicLists', () => switchView(true));
       button('chooseMusic', () => chooseFiles());
       button('loadMusicIntoList', () => chooseFiles(lists.value));
-      files.addEventListener('change', () => {
-        const selectedFiles = Array.from(files.files);
-        files.value = '';
+      const folderFiles = get('musicFolderFiles');
+      button('chooseMusicFolder', () => { importListId = null; folderFiles.click(); });
+      folders.addEventListener('change', () => filterTracks());
+      search.addEventListener('input', () => filterTracks());
+      function importTracks(input) {
+        const selectedFiles = Array.from(input.files);
+        input.value = '';
         const imported = selectedFiles.filter(file => /\.(mp3|wav|m4a|ogg|opus|flac)$/i.test(file.name))
-          .map(file => ({ id: crypto.randomUUID(), name: file.name, retained: false, file }));
-        if (imported.length !== selectedFiles.length) showToast('Elige archivos MP3, WAV, M4A, OGG, OPUS o FLAC.', 'info');
-        if (!imported.length) return;
+          .map(file => ({ id: crypto.randomUUID(), name: file.name, folder: file.webkitRelativePath.split('/').slice(0, -1).join('/'), retained: false, file }));
+        if (input === files && imported.length !== selectedFiles.length) showToast('Elige archivos MP3, WAV, M4A, OGG, OPUS o FLAC.', 'info');
+        if (!imported.length) {
+          if (input === folderFiles) showToast('Esta carpeta no contiene pistas compatibles.', 'info');
+          return;
+        }
+        search.value = '';
+        folders.value = '*';
         const list = findList(importListId);
         const nextLists = list ? library.lists.map(item => item === list
           ? { ...item, trackIds: [...item.trackIds, ...imported.map(track => track.id)] } : item) : library.lists;
         commit({ tracks: [...library.tracks, ...imported], lists: nextLists },
           { trackId: imported[0].id, listTrackId: imported[0].id });
-      });
+      }
+      files.addEventListener('change', () => importTracks(files));
+      folderFiles.addEventListener('change', () => importTracks(folderFiles));
 
       tracks.addEventListener('change', renderTrackControls);
       button('playMusicTrack', () => play(tracks.value));
       tracks.addEventListener('dblclick', () => play(tracks.value));
+      for (const field of [tracks, search, lists, listTracks]) {
+        field.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' || event.repeat || event.isComposing) return;
+          event.preventDefault();
+          if (field === lists) get('playMusicList').click();
+          else if (field === listTracks) play(listTracks.value, lists.value);
+          else play(tracks.value);
+        });
+      }
       get('musicTrackRetention').addEventListener('change', event => {
         const retained = event.target.value === 'keep';
         commit({ ...library, tracks: library.tracks.map(track => track.id === tracks.value ? { ...track, retained } : track) });
@@ -227,6 +262,12 @@ const MusicController = (() => {
         player.currentTime = 0;
       });
       player.addEventListener('ended', () => step(1));
+      player.addEventListener('timeupdate', () => {
+        if (!Number.isFinite(player.duration) || !player.duration || !playback) return;
+        window.dispatchEvent(new CustomEvent('projection-media-progress', {
+          detail: { music: true, elapsed: player.currentTime, duration: player.duration }
+        }));
+      });
       player.addEventListener('error', () => showToast('No se pudo reproducir esta pista. Prueba con un archivo MP3 o WAV.', 'error'));
       render();
       editor.disabled = false;

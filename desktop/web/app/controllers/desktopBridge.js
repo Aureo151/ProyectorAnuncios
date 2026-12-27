@@ -33,7 +33,7 @@
       refreshHymnTimes: () => send('refresh-hymn-times'),
       pickHymnLibrary: () => send('pick-hymn-library'),
       pickHymnTimes: () => send('pick-hymn-times'),
-      selectHymn: (number, mode, queue) => send('select-hymn', { number, mode, queue }),
+      selectHymn: (number, mode, queue, audioOnly) => send('select-hymn', { number, mode, queue, audioOnly }),
       onHymnLibrary: callback => listen('DESKTOP_HYMN_LIBRARY', callback),
       onHymnBusy: callback => listen('DESKTOP_HYMN_BUSY', data => callback(data.busy)),
       onHymnSelected: callback => listen('DESKTOP_HYMN_SELECTED', callback),
@@ -46,11 +46,13 @@
       onPowerPointChanged: callback => listen('DESKTOP_POWERPOINT', callback),
       toggleVideo: () => send('toggle-mp4'),
       onVideoToggle: callback => listen('DESKTOP_TOGGLE_MP4', callback),
-      startBrave: (url, inProgram, options) => send('start-brave', { url, inProgram, ...options }),
-      queueYouTube: url => send('queue-youtube', { url }),
-      onYouTubeQueued: callback => listen('DESKTOP_YOUTUBE_QUEUED', data => callback(data.slide)),
-      stopBraveAndProject: payload => send('stop-brave-and-project', { payload }),
-      onBraveChanged: callback => listen('DESKTOP_BRAVE', data => callback(data.active, data.inProgram, data.endedNaturally)),
+      windowAction: action => send('window-' + action),
+      sendMediaProgress: slide => send('media-progress', { slide }),
+      onMediaProgress: callback => listen('DESKTOP_MEDIA_PROGRESS', data => callback(data.slide)),
+      sendMediaEnded: slide => send('media-ended', { slide }),
+      onMediaEnded: callback => listen('DESKTOP_MEDIA_ENDED', data => callback(data.slide)),
+      toggleHymn: () => send('toggle-hymn'),
+      onHymnToggle: callback => listen('DESKTOP_TOGGLE_HYMN', callback),
       reportVideoError: () => send('video-error')
     };
 })();

@@ -5,7 +5,7 @@ const HymnController = (() => {
 
     function withCurrentTiming(slides) {
       const first = slides[0];
-      if (first?.type !== 'hymn' || !first.audioUrl) return slides;
+      if (first?.type !== 'hymn' || !first.audioUrl || first.audioOnly) return slides;
       const cues = timings.get(first.url);
       if (!Array.isArray(cues) || cues.length !== slides.length || !slides.every(slide => slide.type === 'hymn' && slide.id === first.id && slide.audioUrl === first.audioUrl)) return slides;
       return slides.map((slide, index) => ({ ...slide, cueMs: cues[index] }));
@@ -22,6 +22,7 @@ const HymnController = (() => {
       const list = get('hymnList');
       const mode = get('hymnMode');
       const mute = get('hymnMuted');
+      const audioOnly = get('hymnAudioOnly');
       const projectButton = get('projectHymn');
       const queueButton = get('queueHymn');
       let hymns = [];
@@ -34,7 +35,10 @@ const HymnController = (() => {
         mode.options[1].disabled = !hymn?.instrumental;
         mode.options[2].disabled = !hymn?.sung;
         if (mode.selectedOptions[0]?.disabled) mode.value = 'lyrics';
+        audioOnly.disabled = !hymn || mode.value === 'lyrics';
+        if (audioOnly.disabled) audioOnly.checked = false;
         projectButton.disabled = queueButton.disabled = !hymn;
+        projectButton.textContent = audioOnly.checked ? 'Reproducir' : 'Proyectar';
       }
 
       function filter() {
@@ -53,7 +57,7 @@ const HymnController = (() => {
 
       function select(addToProgram) {
         const hymn = currentHymn();
-        if (hymn) desktop.selectHymn(hymn.number, mode.value, addToProgram);
+        if (hymn) desktop.selectHymn(hymn.number, mode.value, addToProgram, audioOnly.checked);
       }
 
       pick.addEventListener('click', desktop.pickHymnLibrary);
@@ -69,10 +73,11 @@ const HymnController = (() => {
       desktop.onHymnLibrary(data => {
         hymns = data.hymns.map(hymn => ({ ...hymn, searchTitle: normalize(hymn.title) }));
         timings = new Map(hymns.filter(hymn => Array.isArray(hymn.cueTimes)).map(hymn => [hymn.firstSlideUrl, hymn.cueTimes]));
-        folder = `${hymns.length} himnos · ${data.path}`;
+        folder = `${hymns.length} himnos`;
+        status.title = data.path;
         timingStatus.textContent = data.hymnsWithAudio === 0 ? 'La biblioteca no contiene himnos con audio que requieran sincronización.'
-          : data.timedHymns ? `Sincronización automática disponible en ${data.timedHymns} de ${data.hymnsWithAudio} himnos con audio.`
-          : 'No se encontraron tiempos compatibles. Puedes importar un archivo de tiempos.';
+          : data.timedHymns ? `Sincronizados ${data.timedHymns} de ${data.hymnsWithAudio} himnos con audio.`
+          : 'Avance manual · Sin tiempos';
         pick.textContent = 'Cambiar carpeta';
         filter();
       });
@@ -84,6 +89,22 @@ const HymnController = (() => {
       mute.addEventListener('change', () => setMuted(mute.checked));
       search.addEventListener('input', filter);
       list.addEventListener('change', updateSelection);
+      mode.addEventListener('change', updateSelection);
+      audioOnly.addEventListener('change', () => {
+        if (audioOnly.checked && mute.checked) {
+          mute.checked = false;
+          setMuted(false);
+        }
+        updateSelection();
+      });
+      list.addEventListener('dblclick', () => select(false));
+      for (const field of [search, list]) {
+        field.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' || event.repeat || event.isComposing) return;
+          event.preventDefault();
+          select(false);
+        });
+      }
       projectButton.addEventListener('click', () => select(false));
       queueButton.addEventListener('click', () => select(true));
       desktop.loadHymnLibrary();

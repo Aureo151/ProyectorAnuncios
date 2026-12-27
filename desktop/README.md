@@ -2,13 +2,16 @@
 
 El proyecto de escritorio está en esta carpeta. Requiere Windows, el SDK de .NET 10 y Microsoft Edge WebView2 Runtime.
 
-[Descargar el instalador 1.2.3 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.3/Proyector-Anuncios-Windows-x64-1.2.3.msi)
+[Descargar el instalador 1.2.4 para Windows de 64 bits](https://github.com/Aureo151/ProyectorAnuncios/releases/download/desktop-v1.2.4/Proyector-Anuncios-Windows-x64-1.2.4.msi)
 
-## Novedades de 1.2.3
+## Novedades de 1.2.4
 
-Los ajustes de proyección se organizan en Apariencia, Cintilla y Controles. Los programas guardados y la edición de orden se abren desde la pestaña Programa. Los videos externos continúan con el siguiente elemento del programa al cerrarlos, y las letras de los himnos se precargan para evitar parpadeos entre láminas.
-
-La edición estable usa el perfil habitual de la aplicación, conservando los datos guardados al actualizar desde 1.2.2.
+- Música e Himnario permiten reproducir solo audio con el fondo de proyección. Usa Enter o doble clic para reproducir la selección.
+- El panel incluye controles de ventana y volumen. Al minimizarlo, la proyección sigue visible.
+- Al terminar un video local o un himno con audio, el programa avanza. Fuera del programa vuelve a Bienvenidos. Se retiró la integración con YouTube.
+- Puedes arrastrar cada elemento del programa desde cualquier parte de su fila y cerrar la vista previa con un clic fuera de la imagen.
+- El borrador se conserva hasta que cambia el sábado de referencia. Los programas guardados con nombre se mantienen.
+- El itinerario agrupa el último responsable con los anteriores para evitar una diapositiva con un solo elemento.
 
 Desde la raíz del repositorio, abre PowerShell y ejecuta:
 
@@ -25,9 +28,9 @@ Distribuye la carpeta publicada completa. Inicia la app con ProyectorEscritorio.
 En la rama estable `desktop`, instala WiX Toolset 5.0.2 y genera el MSI desde la raíz del repositorio.
 
     dotnet tool install --global wix --version 5.0.2
-    .\desktop\installer\Build-Installer.ps1 -Version 1.2.3
+    .\desktop\installer\Build-Installer.ps1 -Version 1.2.4
 
-El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente. Para reproducir YouTube también se necesita Brave.
+El archivo queda en `desktop/installer/output`. Incluye la app y .NET, y crea accesos directos en el Escritorio y el menú Inicio. El instalador comprueba que Microsoft Edge WebView2 Runtime esté presente.
 
 Incrementa la versión para preparar una actualización. El instalador usa el mismo identificador de actualización entre versiones. Los datos se guardan en el perfil local de la app, fuera de la carpeta que administra el instalador.
 
@@ -66,9 +69,9 @@ El panel muestra la siguiente diapositiva del contenido en curso. Para presentac
 
 En **Ajustes de proyección → Añadir fondos**, selecciona imágenes JPG, PNG o WebP. Se guardan en el perfil de la app y aparecen en **Mis fondos**. Selecciona un fondo personalizado y pulsa **Quitar fondo** para eliminarlo. También puedes utilizar un fondo propio al proyectar versículos.
 
-En **Videos → YouTube**, la pantalla completa automática en pantalla 2 y el bloqueo agresivo de anuncios solo para YouTube vienen activados. La app guarda estas opciones en la computadora y usa un perfil independiente de Brave. Importa desde el panel el Excel y los datos bíblicos que quieras usar.
+En **Videos**, selecciona un archivo local. Al terminar un video o un himno con audio, el programa avanza al siguiente elemento. Para contenido individual, vuelve a **Bienvenidos**. El volumen del panel controla la música, los himnos y los videos.
 
-Usa **Cerrar video** para volver a **Bienvenidos**. Si estabas proyectando desde el **Programa del sábado**, pulsa **Siguiente** para continuar.
+El borrador se conserva hasta que cambia el sábado de referencia en Guatemala. Los programas guardados con nombre siguen disponibles. En **Música → Elegir carpeta**, las pistas se agrupan por subcarpeta. Usa Enter o doble clic para reproducir una pista o un himno seleccionado. En Música, activa **Solo audio con fondo**. En Himnario, elige **Instrumental** o **Cantado** y activa **Solo audio** para mantener el fondo sin mostrar la letra.
 
 ## Himnario
 

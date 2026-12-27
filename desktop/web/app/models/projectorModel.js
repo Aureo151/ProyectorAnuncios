@@ -190,19 +190,23 @@ const ProjectorModel = (() => {
       }
     ];
 
+    const draft = safeStorageGet('iasd_service_queue', []);
+    const draftWeek = ScheduleModel.currentSaturday();
+    const expiredDraft = !Array.isArray(draft) && draft?.saturday !== draftWeek;
+
     const state = {
       churchName: safeStorageGet('iasd_church_name', 'Iglesia Adventista del Séptimo Día'),
       announcements: safeStorageGet('iasd_announcements', DEFAULT_ANNOUNCEMENTS),
       photos: [],
       backgrounds: [],
-      serviceQueue: safeStorageGet('iasd_service_queue', []),
+      serviceQueue: Array.isArray(draft) ? draft : expiredDraft ? [] : draft.items || [],
+      draftWeek,
       savedPrograms: [],
       bibles: { RV1960: null, NVI: null }, // biblias completas si se descargaron/importaron
       bibleVersion: 'RV1960',
       currentBibleResults: [],
       selectedVerses: new Set(),
       targetScreen: safeStorageGet('iasd_target_screen', 'secondary'),
-      youtubeOptions: safeStorageGet('iasd_youtube_options', { fullscreen: true, aggressiveBlocking: true }),
       live: safeStorageGet('iasd_live_state', {
         mode: 'standby', // 'standby' | 'blackout' | 'clear' | 'slide'
         slides: [],
@@ -211,6 +215,10 @@ const ProjectorModel = (() => {
         ticker: { enabled: false, text: '', speed: '18s', style: 'gold' }
       })
     };
+
+    if (state.live.inProgram && (expiredDraft || (state.live.programWeek && state.live.programWeek !== draftWeek))) {
+      state.live = { ...state.live, mode: 'standby', slides: [], slideIndex: 0, inProgram: false };
+    }
 
     function getAllMediaItems() {
       return [...state.announcements, ...state.photos];
@@ -493,8 +501,7 @@ const ProjectorModel = (() => {
     }
 
     function keepAvailableSlide(slide) {
-      return isSessionMedia(slide) || (slide.type === 'youtube' && !/^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(slide.url))
-        ? null : slide;
+      return isSessionMedia(slide) || slide.type === 'youtube' ? null : slide;
     }
 
     function withScheduleCovers(slides, slideIndex = 0) {
@@ -541,8 +548,8 @@ const ProjectorModel = (() => {
       const savedPhotos = await idbGetAll('photos', null);
       if (savedPhotos) {
         state.photos = savedPhotos.map(photo => ({ ...photo, retained: true }));
-        const storedQueue = safeStorageGet('iasd_service_queue', state.serviceQueue);
-        const storedLive = safeStorageGet('iasd_live_state', state.live);
+        const storedQueue = state.serviceQueue;
+        const storedLive = state.live;
         const programPhotos = await getProgramPhotos([...storedQueue.flatMap(item => item.slides), ...storedLive.slides]);
         const restore = restorePhotos([...state.photos, ...programPhotos]);
         state.serviceQueue = mapProgram(storedQueue, restore);
@@ -559,7 +566,7 @@ const ProjectorModel = (() => {
         changedQueue = true;
         return { ...item, slides: revised };
       });
-      if (changedQueue && savedPhotos) saveServiceQueue();
+      if (savedPhotos && (changedQueue || expiredDraft || Array.isArray(draft))) saveServiceQueue();
       const revisedLive = reviseScheduleInLive(state.live);
       if (revisedLive.slides !== state.live.slides) {
         state.live = revisedLive;
@@ -613,7 +620,7 @@ const ProjectorModel = (() => {
     async function loadNamedProgram(program) {
       const photos = await getProgramPhotos(program.items.flatMap(item => item.slides));
       const items = mapProgram(structuredClone(program.items), restorePhotos([...state.photos, ...photos]));
-      return items.map(item => ({ ...item, slides: reviseScheduleSlides(item.slides).slides }));
+      return mapProgram(items, keepAvailableSlide).map(item => ({ ...item, slides: reviseScheduleSlides(item.slides).slides }));
     }
 
     function deleteNamedProgram(program) {
@@ -706,7 +713,7 @@ const ProjectorModel = (() => {
     }
 
     function saveServiceQueue() {
-      safeStorageSet('iasd_service_queue', mapProgram(state.serviceQueue, persistedSlideReferences()));
+      safeStorageSet('iasd_service_queue', { saturday: state.draftWeek, items: mapProgram(state.serviceQueue, persistedSlideReferences()) });
     }
 
     async function saveBible(version, verses) {
@@ -730,15 +737,10 @@ const ProjectorModel = (() => {
       safeStorageSet('iasd_church_name', name);
     }
 
-    function setYouTubeOptions(options) {
-      state.youtubeOptions = options;
-      safeStorageSet('iasd_youtube_options', options);
-    }
-
     return {
       state, BIBLE_BOOKS, loadLibrary, getAllMediaItems, addPhotoFiles, addAnnouncement,
       removeMediaItem, saveServiceQueue, findBibleVerses, chunkBiblePassages, makeBibleVerseSlide, findAdjacentBibleVerse, fetchRV1960,
-      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName, setYouTubeOptions,
+      saveBible, saveLiveState, restoreStoredLive, setPhotoRetention, endPhotoSession, setTargetScreen, setChurchName,
       withScheduleCovers, selectBackground, addBackground, removeBackground,
       savableProgramItems, saveNamedProgram, loadNamedProgram, deleteNamedProgram
     };
